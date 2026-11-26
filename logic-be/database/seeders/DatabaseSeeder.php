@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Test User',
                 'password' => bcrypt('password'),
+                'email_verified_at' => now(),
             ]
         );
 
@@ -187,15 +188,73 @@ class DatabaseSeeder extends Seeder
         Service::whereNotIn('title', $seededTitles)->delete();
 
         // 4. Seed Products
+        $erpModules = [
+            [
+                'code' => 'ACCOUNTING',
+                'name' => 'Accounting & GST Ledger',
+                'description' => 'Complete financial ledger, journal entries, balance sheet & GST filing export',
+                'price' => 2500.00,
+                'is_mandatory' => false,
+            ],
+            [
+                'code' => 'INVENTORY',
+                'name' => 'Inventory & Multi-Warehouse',
+                'description' => 'Real-time stock alerts, inter-branch transfers & barcode tracking',
+                'price' => 2000.00,
+                'is_mandatory' => false,
+            ],
+            [
+                'code' => 'PURCHASES',
+                'name' => 'Purchases & Vendor POs',
+                'description' => 'Purchase requisition, GRN (Goods Receipt Note) and vendor payables',
+                'price' => 2500.00,
+                'is_mandatory' => false,
+            ],
+            [
+                'code' => 'SALES_POS',
+                'name' => 'Point of Sale (POS) & Billing',
+                'description' => 'Fast checkout billing, receipt thermal printing and retail barcode scan',
+                'price' => 1500.00,
+                'is_mandatory' => false,
+            ],
+            [
+                'code' => 'HR_PAYROLL',
+                'name' => 'HR & Payroll Management',
+                'description' => 'Staff attendance, leave tracking, automated salary slips and PF/ESI calculations',
+                'price' => 2500.00,
+                'is_mandatory' => false,
+            ],
+            [
+                'code' => 'CRM_LEADS',
+                'name' => 'CRM & Lead Automation',
+                'description' => 'Omnichannel lead capture (Meta, Google, WhatsApp), pipeline stages & sales routing',
+                'price' => 2000.00,
+                'is_mandatory' => false,
+            ],
+            [
+                'code' => 'BATCH_EXPIRY',
+                'name' => 'Batch Management & Expiry Tracking',
+                'description' => 'Production batch number tracking, expiry date alerts and lot control',
+                'price' => 1500.00,
+                'is_mandatory' => false,
+            ],
+        ];
+
         $products = [
             [
                 'title' => 'Logic ERP',
                 'slug' => 'logic-erp',
                 'category' => 'ERP Solutions',
+                'type' => 'modular',
                 'icon' => 'Building2',
                 'description' => 'An end-to-end ERP suite consolidating finance, inventory and HR — modular architecture for growing enterprises.',
                 'image' => 'https://static.prod-images.emergentagent.com/jobs/ab47ab39-9ae3-4f62-903a-fabf5bc57ffb/images/45be161bcc51a044c5702a318c198d20c44fc4b1b78f6db7bf2706edff118dac.png',
                 'features' => ['Finance', 'Inventory', 'HR', 'Multi-branch'],
+                'base_price' => 15000.00,
+                'setup_charge' => 5000.00,
+                'currency' => 'INR',
+                'billing_cycle' => 'annual',
+                'modules_schema' => $erpModules,
                 'is_featured' => true,
                 'sort_order' => 1,
             ],
@@ -203,10 +262,16 @@ class DatabaseSeeder extends Seeder
                 'title' => 'Fuel Management Suite',
                 'slug' => 'fuel-management-suite',
                 'category' => 'Fuel Management',
+                'type' => 'standalone',
                 'icon' => 'Fuel',
-                'description' => 'Petrol pump software for opening/closing readings, multi-nozzle sales, and payment reconciliation.',
+                'description' => 'In-house standalone petrol pump software for daily opening/closing readings, multi-nozzle sales, and automated payment reconciliation.',
                 'image' => null,
-                'features' => ['Nozzle tracking', 'Cash · UPI · Card', 'Daily close'],
+                'features' => ['Nozzle tracking', 'Cash · UPI · Card', 'Daily close', 'Tank Dip Chart', 'Shift Settlement'],
+                'base_price' => 18000.00,
+                'setup_charge' => 2500.00,
+                'currency' => 'INR',
+                'billing_cycle' => 'annual',
+                'modules_schema' => [],
                 'is_featured' => true,
                 'sort_order' => 2,
             ],
@@ -214,10 +279,16 @@ class DatabaseSeeder extends Seeder
                 'title' => 'Accounting Modules',
                 'slug' => 'accounting-modules',
                 'category' => 'Accounting',
+                'type' => 'standalone',
                 'icon' => 'Calculator',
                 'description' => 'Ledger, GST, invoicing and reporting modules built for Indian compliance and day-to-day ops.',
                 'image' => null,
-                'features' => ['GST ready', 'Invoicing', 'Ledgers'],
+                'features' => ['GST ready', 'Invoicing', 'Ledgers', 'Balance Sheet'],
+                'base_price' => 8000.00,
+                'setup_charge' => 2000.00,
+                'currency' => 'INR',
+                'billing_cycle' => 'annual',
+                'modules_schema' => [],
                 'is_featured' => false,
                 'sort_order' => 3,
             ],
@@ -225,10 +296,16 @@ class DatabaseSeeder extends Seeder
                 'title' => 'Scheduling System',
                 'slug' => 'scheduling-system',
                 'category' => 'Operations',
+                'type' => 'standalone',
                 'icon' => 'CalendarDays',
                 'description' => 'Conflict-aware scheduling for institutions and teams — auto-resolve overlaps and save admin hours.',
                 'image' => null,
-                'features' => ['Auto conflict resolve', 'Multi-role', 'Reports'],
+                'features' => ['Auto conflict resolve', 'Multi-role', 'Reports', 'Faculty Matrix'],
+                'base_price' => 6000.00,
+                'setup_charge' => 1500.00,
+                'currency' => 'INR',
+                'billing_cycle' => 'annual',
+                'modules_schema' => [],
                 'is_featured' => false,
                 'sort_order' => 4,
             ],
@@ -280,5 +357,8 @@ class DatabaseSeeder extends Seeder
         foreach ($courses as $course) {
             CertificationCourse::updateOrCreate(['slug' => $course['slug']], $course);
         }
+
+        // 6. Seed Customer Portal, Admin User & Modular Products
+        $this->call(CustomerPortalProductSeeder::class);
     }
 }

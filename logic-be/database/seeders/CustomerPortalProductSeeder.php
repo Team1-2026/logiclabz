@@ -37,6 +37,7 @@ class CustomerPortalProductSeeder extends Seeder
                 'phone' => '+91 9999900000',
                 'role' => 'admin',
                 'api_token' => Str::random(60),
+                'email_verified_at' => now(),
             ]
         );
 

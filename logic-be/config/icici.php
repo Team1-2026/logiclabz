@@ -12,7 +12,7 @@ return [
             'status'        => 'https://pgpayuat.icicibank.com/tsp/pg/api/command',
             'refund'        => 'https://pgpayuat.icicibank.com/tsp/pg/api/command',
         ],
-        'return_url'    => env('ICICI_RETURN_URL', 'http://localhost:3001/payment/callback'),
+        'return_url'    => env('ICICI_RETURN_URL', 'http://localhost:3000/payment/callback'),
     ],
 
     'LIVE' => [

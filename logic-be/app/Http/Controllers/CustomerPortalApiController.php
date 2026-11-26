@@ -69,10 +69,33 @@ class CustomerPortalApiController extends Controller
             }
         }
 
-        // Check user_id in request or fallback to demo client
+        // Check user_id in request
         $userId = $request->input('user_id');
         if ($userId) {
-            return User::find($userId);
+            $user = User::find($userId);
+            if ($user) {
+                return $user;
+            }
+        }
+
+        // Support seamless guest checkout with customer payload
+        $customerEmail = $request->input('customer.email') ?? $request->input('email');
+        if ($customerEmail) {
+            $user = User::where('email', $customerEmail)->first();
+            if (!$user) {
+                $user = User::create([
+                    'name' => $request->input('customer.name') ?? $request->input('name') ?? 'Customer',
+                    'email' => $customerEmail,
+                    'password' => Hash::make(Str::random(16)),
+                    'company_name' => $request->input('customer.company_name') ?? $request->input('company_name'),
+                    'phone' => $request->input('customer.phone') ?? $request->input('phone'),
+                    'gstin' => $request->input('customer.gstin') ?? $request->input('gstin'),
+                    'role' => 'customer',
+                    'api_token' => $this->erpIntegrationService->generateTenantKey(),
+                    'email_verified_at' => now(),
+                ]);
+            }
+            return $user;
         }
 
         return User::where('email', 'client@logiclabz.com')->first();
@@ -351,6 +374,43 @@ class CustomerPortalApiController extends Controller
                         'unit_price' => $modPrice,
                     ];
                 }
+            }
+
+            // 2.1 User License Seats / Tier Pricing
+            $userCount = (int) ($item['user_count'] ?? $request->input('user_count', 5));
+            $userTier = $item['user_tier'] ?? $request->input('user_tier', 'starter');
+
+            if ($userCount > 5) {
+                $additionalUsers = $userCount - 5;
+                $userSeatPrice = $additionalUsers * 600.00; // ₹600 / additional user / year
+                $subtotal += $userSeatPrice;
+                $orderItemsData[] = [
+                    'product_id' => $product->id,
+                    'item_type' => 'user_seats',
+                    'item_code' => $product->slug . '_USER_SEATS',
+                    'item_name' => "Additional User Seats ({$additionalUsers} extra users @ ₹600/yr)",
+                    'unit_price' => $userSeatPrice,
+                ];
+            } elseif ($userTier === 'growth') {
+                $userSeatPrice = 3000.00;
+                $subtotal += $userSeatPrice;
+                $orderItemsData[] = [
+                    'product_id' => $product->id,
+                    'item_type' => 'user_seats',
+                    'item_code' => $product->slug . '_GROWTH_SEATS',
+                    'item_name' => 'Growth User Tier (Up to 15 Active Users)',
+                    'unit_price' => $userSeatPrice,
+                ];
+            } elseif ($userTier === 'enterprise') {
+                $userSeatPrice = 8000.00;
+                $subtotal += $userSeatPrice;
+                $orderItemsData[] = [
+                    'product_id' => $product->id,
+                    'item_type' => 'user_seats',
+                    'item_code' => $product->slug . '_ENTERPRISE_SEATS',
+                    'item_name' => 'Enterprise User Tier (Up to 50 Active Users)',
+                    'unit_price' => $userSeatPrice,
+                ];
             }
         }
 

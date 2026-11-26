@@ -9,9 +9,14 @@ import {
   ArrowRight,
   ArrowUpRight,
   Star,
+  ShoppingCart,
+  ShieldCheck,
+  Zap,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import DynamicIcon from "@/components/DynamicIcon";
+import CheckoutModal from "@/components/CheckoutModal";
+import { Toaster } from "sonner";
 import { useTheme } from "@/context/ThemeContext";
 
 const fadeUp = {
@@ -21,12 +26,45 @@ const fadeUp = {
   transition: { duration: 0.55 },
 };
 
+const ProductImageCard = ({ product, isDark, renderIcon }) => {
+  const [hasError, setHasError] = useState(false);
+
+  if (product.image && !hasError) {
+    return (
+      <div className="aspect-[16/9] overflow-hidden bg-slate-900/40">
+        <img
+          src={product.image}
+          alt={product.title}
+          onError={() => setHasError(true)}
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`aspect-[16/9] grid place-items-center ${
+        isDark
+          ? "bg-gradient-to-br from-[#007AFF]/20 via-[#0a1628] to-transparent"
+          : "bg-gradient-to-br from-[#007AFF]/10 via-slate-50 to-white"
+      }`}
+    >
+      {renderIcon(product.icon, "w-12 h-12 text-[#007AFF]")}
+    </div>
+  );
+};
+
 const STATIC_PRODUCTS = [
   {
     slug: "logic-erp",
     title: "Logic ERP",
     category: "ERP Solutions",
+    type: "modular",
     icon: Building2,
+    base_price: 15000,
+    setup_charge: 5000,
+    billing_cycle: "annual",
     description:
       "An end-to-end ERP suite consolidating finance, inventory and HR — modular architecture for growing enterprises.",
     image:
@@ -38,18 +76,26 @@ const STATIC_PRODUCTS = [
     slug: "fuel-management-suite",
     title: "Fuel Management Suite",
     category: "Fuel Management",
+    type: "standalone",
     icon: Fuel,
+    base_price: 18000,
+    setup_charge: 2500,
+    billing_cycle: "annual",
     description:
-      "Petrol pump software for opening/closing readings, multi-nozzle sales, and payment reconciliation.",
+      "In-house standalone petrol pump software for opening/closing readings, multi-nozzle sales, and payment reconciliation.",
     image: null,
-    features: ["Nozzle tracking", "Cash · UPI · Card", "Daily close"],
+    features: ["Nozzle tracking", "Cash · UPI · Card", "Daily close", "Tank Dip Chart"],
     is_featured: true,
   },
   {
     slug: "accounting-modules",
     title: "Accounting Modules",
     category: "Accounting",
+    type: "standalone",
     icon: Calculator,
+    base_price: 8000,
+    setup_charge: 2000,
+    billing_cycle: "annual",
     description:
       "Ledger, GST, invoicing and reporting modules built for Indian compliance and day-to-day ops.",
     image: null,
@@ -60,7 +106,11 @@ const STATIC_PRODUCTS = [
     slug: "scheduling-system",
     title: "Scheduling System",
     category: "Operations",
+    type: "standalone",
     icon: CalendarDays,
+    base_price: 6000,
+    setup_charge: 1500,
+    billing_cycle: "annual",
     description:
       "Conflict-aware scheduling for institutions and teams — auto-resolve overlaps and save admin hours.",
     image: null,
@@ -73,6 +123,7 @@ const Products = () => {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [productList, setProductList] = useState(STATIC_PRODUCTS);
+  const [selectedProduct, setSelectedProduct] = useState(null);
 
   useEffect(() => {
     const API_BASE_URL =
@@ -157,25 +208,7 @@ const Products = () => {
                   : "border-black/8 bg-white shadow-sm hover:border-[#007AFF]/40 hover:shadow-md"
               }`}
             >
-              {p.image ? (
-                <div className="aspect-[16/9] overflow-hidden">
-                  <img
-                    src={p.image}
-                    alt={p.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
-              ) : (
-                <div
-                  className={`aspect-[16/9] grid place-items-center ${
-                    isDark
-                      ? "bg-gradient-to-br from-[#007AFF]/20 via-[#0a1628] to-transparent"
-                      : "bg-gradient-to-br from-[#007AFF]/10 via-slate-50 to-white"
-                  }`}
-                >
-                  {renderIcon(p.icon, "w-12 h-12 text-[#007AFF]")}
-                </div>
-              )}
+              <ProductImageCard product={p} isDark={isDark} renderIcon={renderIcon} />
 
               <div className="p-7 sm:p-8">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -188,6 +221,15 @@ const Products = () => {
                   >
                     {p.category}
                   </span>
+                  {p.type === "modular" ? (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full border border-sky-400/30 bg-sky-400/10 text-sky-400 font-bold">
+                      Modular Configurable
+                    </span>
+                  ) : (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-bold">
+                      In-House Turnkey Suite
+                    </span>
+                  )}
                   {(p.is_featured === true || p.is_featured === 1) && (
                     <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 font-semibold">
                       <Star className="w-3 h-3" /> Featured
@@ -230,6 +272,27 @@ const Products = () => {
                       {f}
                     </span>
                   ))}
+                </div>
+
+                {/* Pricing & Checkout Action */}
+                <div className="mt-7 pt-5 border-t border-white/10 flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <div className="text-xl font-bold text-[#007AFF]">
+                      ₹{(Number(p.base_price) || 15000).toLocaleString("en-IN")}
+                      <span className="text-xs text-slate-400 font-normal"> / year</span>
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      + ₹{(Number(p.setup_charge) || 5000).toLocaleString("en-IN")} setup • 18% GST
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProduct(p)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#007AFF] hover:bg-[#0066D9] text-white text-xs font-bold brand-glow transition cursor-pointer"
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5" /> Buy License
+                  </button>
                 </div>
               </div>
 
@@ -275,6 +338,15 @@ const Products = () => {
           </div>
         </motion.div>
       </section>
+
+      {/* Checkout Modal */}
+      <CheckoutModal
+        product={selectedProduct}
+        isOpen={!!selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+      />
+
+      <Toaster position="top-right" theme={isDark ? "dark" : "light"} />
     </div>
   );
 };

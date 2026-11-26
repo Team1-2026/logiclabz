@@ -374,7 +374,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                         contentPadding: EdgeInsets.zero,
                         onTap: () => OrderDetailDialog.show(context, ord),
                         leading: CircleAvatar(
-                          backgroundColor: ord.isCompleted ? const Color(0xFF10B981).withValues(alpha: 0.2) : const Color(0xFFF59E0B).withValues(alpha: 0.2),
                           backgroundColor: ord.isCompleted
                               ? const Color(0xFF10B981).withValues(alpha: 0.2)
                               : const Color(0xFFF59E0B).withValues(alpha: 0.2),
@@ -384,7 +383,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                             size: 18,
                           ),
                         ),
-                        title: Text(ord.orderNumber, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                         title: Row(
                           children: [
                             Text(ord.orderNumber, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
@@ -411,7 +409,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                           ],
                         ),
                         subtitle: Text(
-                          '${ord.customer?['company_name'] ?? 'Client'} • Created: ${ord.createdAt ?? '2026-11-04'}',
                           '${ord.customer?['company_name'] ?? ord.customer?['name'] ?? 'Client'} • Created: ${ord.createdAt != null && ord.createdAt!.length > 10 ? ord.createdAt!.substring(0, 10) : (ord.createdAt ?? '2026-11-04')}',
                           style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                         ),

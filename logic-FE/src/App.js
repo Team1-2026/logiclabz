@@ -16,6 +16,7 @@ import Contact from "@/views/Contact";
 import TopLevelTeam from "@/views/TopLevelTeam";
 import Terms from "@/views/Terms";
 import Privacy from "@/views/Privacy";
+import PaymentCallback from "@/views/PaymentCallback";
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -47,6 +48,7 @@ function App() {
               <Route path="/contact" element={<Contact />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
+              <Route path="/payment/callback" element={<PaymentCallback />} />
               <Route path="*" element={<Home />} />
             </Routes>
           </main>
