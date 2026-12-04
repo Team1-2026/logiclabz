@@ -10,7 +10,6 @@ import {
   ArrowRight,
   Loader2,
   ShieldCheck,
-  Sparkles,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -82,12 +81,6 @@ export default function CustomerLogin() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillDemoClient = () => {
-    setMode("login");
-    setEmail("client@logiclabz.com");
-    setPassword("password123");
   };
 
   const inputClass = `w-full pl-10 pr-4 py-3 rounded-xl border text-sm transition outline-none ${
@@ -208,16 +201,6 @@ export default function CustomerLogin() {
                   </>
                 )}
               </button>
-
-              <div className="pt-2 text-center">
-                <button
-                  type="button"
-                  onClick={fillDemoClient}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-[#007AFF] transition cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#007AFF]" /> Fill Demo Client Credentials
-                </button>
-              </div>
             </form>
           )}
 
