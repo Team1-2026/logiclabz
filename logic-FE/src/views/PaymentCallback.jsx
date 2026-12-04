@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
+import { printTaxInvoice } from "@/lib/printInvoice";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -77,7 +78,20 @@ export default function PaymentCallback() {
             invoiceNumber:
               data.order?.invoice?.invoice_number ||
               `INV-${new Date().getFullYear()}-000${data.order?.id || "1"}`,
+            subtotalAmount: data.order?.invoice?.amount ?? data.order?.subtotal_amount,
+            taxAmount: data.order?.invoice?.tax_amount ?? data.order?.tax_amount,
             totalAmount: data.order?.total_amount || searchParams.get("amount") || "0",
+            paidAt: data.order?.invoice?.paid_at || data.order?.updated_at,
+            paymentMethod: data.order?.invoice?.payment_method || "ICICI Bank Payment Gateway",
+            transactionId: data.order?.invoice?.payment_gateway_id || txnid,
+            items: data.order?.items || [],
+            customer: data.user || {
+              name: data.admin_notification?.customer_profile?.business_name,
+              company_name: data.admin_notification?.customer_profile?.company_name,
+              email: data.admin_notification?.customer_profile?.contact_email,
+              phone: data.admin_notification?.customer_profile?.phone,
+              gstin: data.admin_notification?.customer_profile?.gstin,
+            },
             companyName: data.admin_notification?.customer_profile?.company_name || "Enterprise Client",
             instanceUrl: `https://${(data.admin_notification?.customer_profile?.company_name || "client").toLowerCase().replace(/[^a-z0-9]/g, "")}.erplogic.com`,
           });
@@ -171,8 +185,22 @@ export default function PaymentCallback() {
             <div className="mt-8 flex flex-col sm:flex-row items-center gap-3">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="w-full sm:w-1/2 py-3.5 rounded-xl border border-white/10 hover:bg-white/5 text-xs font-bold flex items-center justify-center gap-2 transition"
+                onClick={() =>
+                  printTaxInvoice({
+                    invoiceNumber: details?.invoiceNumber,
+                    orderNumber: details?.orderNumber,
+                    status: "PAID",
+                    paidAt: details?.paidAt,
+                    paymentMethod: details?.paymentMethod,
+                    transactionId: details?.transactionId,
+                    subtotal: details?.subtotalAmount,
+                    taxAmount: details?.taxAmount,
+                    totalAmount: details?.totalAmount,
+                    items: details?.items || [],
+                    customer: details?.customer || {},
+                  })
+                }
+                className="w-full sm:w-1/2 py-3.5 rounded-xl border border-white/10 hover:bg-white/5 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Printer className="w-4 h-4 text-slate-400" /> Print Tax Receipt
               </button>

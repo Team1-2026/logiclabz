@@ -21,6 +21,7 @@ import {
 import { toast, Toaster } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import { printTaxInvoice } from "@/lib/printInvoice";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -506,7 +507,21 @@ export default function CustomerPortal() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => window.print()}
+                            onClick={() =>
+                              printTaxInvoice({
+                                invoiceNumber: inv.invoice_number,
+                                orderNumber: inv.order?.order_number,
+                                status: inv.status,
+                                paidAt: inv.paid_at || inv.created_at,
+                                paymentMethod: inv.payment_method,
+                                transactionId: inv.payment_gateway_id,
+                                subtotal: inv.amount,
+                                taxAmount: inv.tax_amount,
+                                totalAmount: inv.total_amount,
+                                items: inv.order?.items || [],
+                                customer: user || {},
+                              })
+                            }
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/10 text-xs font-semibold transition cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" /> Print

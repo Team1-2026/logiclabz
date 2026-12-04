@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
+import { printTaxInvoice } from "@/lib/printInvoice";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -308,6 +309,57 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handlePrintModalInvoice = () => {
+    const lineItems = [
+      { item_name: `${product.title} (Base Annual License)`, unit_price: basePrice },
+    ];
+    if (setupCharge > 0) {
+      lineItems.push({
+        item_name: `${product.title} (One-Time Setup & Onboarding Fee)`,
+        unit_price: setupCharge,
+      });
+    }
+    if (isModular) {
+      availableModules
+        .filter((m) => selectedModules.includes(m.code))
+        .forEach((m) => {
+          lineItems.push({ item_name: `Module: ${m.name}`, unit_price: m.price });
+        });
+    }
+    if (userTierPrice > 0) {
+      lineItems.push({
+        item_name: `Active User Seat Pack (Up to ${userCount} users)`,
+        unit_price: userTierPrice,
+      });
+    }
+    if (includeDomain) {
+      lineItems.push({ item_name: "Managed Custom Domain Setup", unit_price: domainPrice });
+    }
+    if (includeHosting) {
+      lineItems.push({
+        item_name: "Dedicated High-Speed Cloud Server",
+        unit_price: hostingPrice,
+      });
+    }
+
+    printTaxInvoice({
+      invoiceNumber: provisionedInfo?.invoiceNumber,
+      orderNumber: orderData?.order_number,
+      status: "PAID",
+      subtotal: orderData?.subtotal ?? subtotal,
+      taxAmount: orderData?.tax ?? taxAmount,
+      totalAmount: orderData?.total ?? totalAmount,
+      items: lineItems,
+      customer: {
+        name,
+        company_name: companyName,
+        email,
+        phone,
+        gstin,
+      },
+    });
   };
 
   return (
@@ -933,7 +985,7 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={handlePrintModalInvoice}
                     className="flex-1 py-3 px-4 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <Printer className="w-4 h-4" /> Print / Save Tax Invoice
