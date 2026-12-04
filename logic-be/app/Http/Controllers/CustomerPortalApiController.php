@@ -14,6 +14,7 @@ use App\Services\ErpIntegrationService;
 use App\Services\IciciPaymentService;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -52,10 +53,7 @@ class CustomerPortalApiController extends Controller
         $authHeader = $request->header('Authorization');
         if ($authHeader && preg_match('/Bearer\s+(\S+)/', $authHeader, $matches)) {
             $token = $matches[1];
-            $user = User::where('api_token', $token)->first();
-            if ($user) {
-                return $user;
-            }
+            return User::where('api_token', $token)->first();
         }
 
         // Support direct Tenant Identification Key / Token headers
@@ -63,10 +61,7 @@ class CustomerPortalApiController extends Controller
             ?: $request->header('X-Tenant-Token')
             ?: $request->header('X-Tenant-ID');
         if ($tenantKey) {
-            $user = User::where('api_token', $tenantKey)->first();
-            if ($user) {
-                return $user;
-            }
+            return User::where('api_token', $tenantKey)->first();
         }
 
         // Check user_id in request
@@ -82,11 +77,12 @@ class CustomerPortalApiController extends Controller
         $customerEmail = $request->input('customer.email') ?? $request->input('email');
         if ($customerEmail) {
             $user = User::where('email', $customerEmail)->first();
+            $providedPassword = $request->input('customer.password') ?? $request->input('password');
             if (!$user) {
                 $user = User::create([
                     'name' => $request->input('customer.name') ?? $request->input('name') ?? 'Customer',
                     'email' => $customerEmail,
-                    'password' => Hash::make(Str::random(16)),
+                    'password' => Hash::make(!empty($providedPassword) ? $providedPassword : Str::random(16)),
                     'company_name' => $request->input('customer.company_name') ?? $request->input('company_name'),
                     'phone' => $request->input('customer.phone') ?? $request->input('phone'),
                     'gstin' => $request->input('customer.gstin') ?? $request->input('gstin'),
@@ -94,6 +90,9 @@ class CustomerPortalApiController extends Controller
                     'api_token' => $this->erpIntegrationService->generateTenantKey(),
                     'email_verified_at' => now(),
                 ]);
+            } elseif (!$user->api_token) {
+                $user->api_token = $this->erpIntegrationService->generateTenantKey();
+                $user->save();
             }
             return $user;
         }
@@ -207,25 +206,32 @@ class CustomerPortalApiController extends Controller
      */
     public function login(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'email' => 'required|email',
-            'password' => 'required|string',
-        ]);
+        if ($request->filled('tenant_key')) {
+            $user = User::where('api_token', trim((string) $request->input('tenant_key')))->first();
+            if (!$user) {
+                return $this->json(['message' => 'Invalid Tenant License Key'], 401);
+            }
+        } else {
+            $validator = Validator::make($request->all(), [
+                'email' => 'required|email',
+                'password' => 'required|string',
+            ]);
 
-        if ($validator->fails()) {
-            return $this->json(['message' => 'Invalid credentials format', 'errors' => $validator->errors()], 422);
-        }
+            if ($validator->fails()) {
+                return $this->json(['message' => 'Invalid credentials format', 'errors' => $validator->errors()], 422);
+            }
 
-        $user = User::where('email', $request->email)->first();
+            $user = User::where('email', $request->email)->first();
 
-        if (!$user || !Hash::check($request->password, $user->password)) {
-            // Also allow fast test mode login for default demo client and admin
-            if ($request->email === 'client@logiclabz.com' && $request->password === 'password123' && $user) {
-                // proceed
-            } elseif ($request->email === 'admin@logiclabz.com' && $request->password === 'admin123' && $user) {
-                // proceed
-            } else {
-                return $this->json(['message' => 'Invalid email or password'], 401);
+            if (!$user || !Hash::check($request->password, $user->password)) {
+                // Also allow fast test mode login for default demo client and admin
+                if ($request->email === 'client@logiclabz.com' && $request->password === 'password123' && $user) {
+                    // proceed
+                } elseif ($request->email === 'admin@logiclabz.com' && $request->password === 'admin123' && $user) {
+                    // proceed
+                } else {
+                    return $this->json(['message' => 'Invalid email or password'], 401);
+                }
             }
         }
 
@@ -536,14 +542,23 @@ class CustomerPortalApiController extends Controller
     }
 
     /**
-     * Specification 4: Payment Callback & Webhook Processing
+     * Specification 4: Payment Callback, Browser Return POST & Webhook Processing
      */
-    public function paymentCallback(Request $request): JsonResponse
+    public function paymentCallback(Request $request): JsonResponse|RedirectResponse
     {
-        $status = $request->input('status', 'SUCCESS');
+        $isBrowserReturn = $request->isMethod('get')
+            || (!$request->expectsJson() && !$request->isJson());
+        $frontendUrl = $this->iciciPaymentService->getFrontendCallbackUrl();
+
         $merchantTxnNo = $request->input('merchantTxnNo') ?? $request->input('order_number');
         $orderId = $request->input('order_id') ?? $request->input('addlParam1');
-        $gatewayTxnId = $request->input('txnid') ?? 'ICICI_' . Str::random(10);
+        $gatewayTxnId = $request->input('txnID')
+            ?? $request->input('txnid')
+            ?? $request->input('paymentID')
+            ?? ('ICICI_' . Str::random(10));
+        $responseCode = $request->input('responseCode');
+        $respDesc = $request->input('respDescription') ?? $request->input('txnRespDescription');
+        $isSimulated = $request->input('is_simulated') === '1' && app()->environment('local');
 
         $order = null;
         if ($merchantTxnNo) {
@@ -552,27 +567,80 @@ class CustomerPortalApiController extends Controller
         if (!$order && $orderId) {
             $order = Order::find($orderId);
         }
-
-        if (!$order) {
-            // Fallback: fetch most recent pending order
+        if (!$order && !$merchantTxnNo && !$orderId && $isSimulated) {
             $order = Order::where('status', 'pending')->latest()->first();
         }
 
         if (!$order) {
+            if ($isBrowserReturn) {
+                return redirect()->away($frontendUrl . '?' . http_build_query([
+                    'status' => 'FAILED',
+                    'message' => 'Order not found for this payment transaction.',
+                ]));
+            }
             return $this->json(['message' => 'Order not found for transaction callback'], 404);
         }
 
-        if ($status === 'SUCCESS' || $status === 'PAID' || $request->input('is_simulated') === '1') {
-            // 1. Mark Order as Paid
-            $order->update([
-                'status' => 'paid',
-                'payment_status' => 'captured',
-                'payment_reference' => $gatewayTxnId,
-            ]);
+        $alreadyPaid = $order->status === 'paid' && $order->payment_status === 'captured';
+        $paymentVerified = $alreadyPaid;
+        $failureReason = $respDesc ?: 'Payment transaction was not successful.';
+
+        if (!$alreadyPaid) {
+            if ($isSimulated) {
+                $paymentVerified = true;
+            } else {
+                $rawPayload = $request->isMethod('post') ? ($request->post() ?: $request->all()) : $request->all();
+                $hasSignature = !empty($rawPayload['secureHash']);
+                $hashValid = $hasSignature ? $this->iciciPaymentService->verifySecureHash($rawPayload) : false;
+
+                if ($hasSignature && !$hashValid) {
+                    Log::warning('ICICI PG callback invalid secureHash', [
+                        'order_number' => $order->order_number,
+                        'payload_keys' => array_keys($rawPayload),
+                    ]);
+                    $failureReason = 'Security signature verification failed.';
+                } else {
+                    // Per ICICI PG spec: always confirm transaction independently via STATUS API
+                    $statusCheck = $this->iciciPaymentService->checkStatus(
+                        $order->order_number,
+                        $order->order_number
+                    );
+
+                    if (!empty($statusCheck['txnID'])) {
+                        $gatewayTxnId = $statusCheck['txnID'];
+                    }
+
+                    $hasBankStatus = isset($statusCheck['txnStatus']) || isset($statusCheck['responseCode']);
+                    if ($hasBankStatus) {
+                        $paymentVerified = $this->iciciPaymentService->isSuccessCode(
+                            $statusCheck['responseCode'] ?? null,
+                            $statusCheck['txnStatus'] ?? null
+                        );
+                        if (!$paymentVerified) {
+                            $failureReason = $statusCheck['txnRespDescription']
+                                ?? $statusCheck['respDescription']
+                                ?? $failureReason;
+                        }
+                    } elseif ($hashValid && $this->iciciPaymentService->isSuccessCode($responseCode)) {
+                        $paymentVerified = true;
+                    }
+                }
+            }
+        }
+
+        if ($paymentVerified) {
+            if (!$alreadyPaid) {
+                // 1. Mark Order as Paid
+                $order->update([
+                    'status' => 'paid',
+                    'payment_status' => 'captured',
+                    'payment_reference' => $gatewayTxnId,
+                ]);
+            }
 
             // 2. Generate Digital Invoice
             $invoiceNumber = 'INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
-            $invoice = Invoice::firstOrCreate(
+            Invoice::firstOrCreate(
                 ['order_id' => $order->id],
                 [
                     'user_id' => $order->user_id,
@@ -655,15 +723,31 @@ class CustomerPortalApiController extends Controller
                 }
             }
 
+            if ($isBrowserReturn) {
+                $query = [
+                    'status' => 'SUCCESS',
+                    'merchantTxnNo' => $order->order_number,
+                    'order_id' => $order->id,
+                    'txnid' => $gatewayTxnId,
+                    'responseCode' => $responseCode ?? '0000',
+                ];
+                if ($isSimulated) {
+                    $query['is_simulated'] = '1';
+                }
+                return redirect()->away($frontendUrl . '?' . http_build_query($query));
+            }
+
             // 4. Dispatch Operations Notification / Provisioning Ticket
             $adminNotificationPayload = [
                 'order_id' => $order->order_number,
                 'transaction_reference' => $gatewayTxnId,
                 'customer_profile' => [
                     'business_name' => $user->company_name ?? $user->name,
+                    'company_name' => $user->company_name ?? $user->name,
                     'contact_email' => $user->email,
                     'phone' => $user->phone,
                     'gstin' => $user->gstin,
+                    'tenant_key' => $user->api_token,
                 ],
                 'selected_scope' => $order->items->map(function ($it) {
                     return [
@@ -682,13 +766,37 @@ class CustomerPortalApiController extends Controller
             return $this->json([
                 'success' => true,
                 'message' => 'Payment captured successfully. Order provisioned into queue.',
+                'token' => $user->api_token,
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'company_name' => $user->company_name,
+                    'phone' => $user->phone,
+                    'gstin' => $user->gstin,
+                    'role' => $user->role,
+                    'tenant_key' => $user->api_token,
+                ],
                 'order' => $order->load('items', 'invoice'),
                 'admin_notification' => $adminNotificationPayload,
             ]);
         }
 
-        $order->update(['status' => 'failed', 'payment_status' => 'failed']);
-        return $this->json(['success' => false, 'message' => 'Payment transaction was not successful.'], 400);
+        if (!$alreadyPaid) {
+            $order->update(['status' => 'failed', 'payment_status' => 'failed']);
+        }
+
+        if ($isBrowserReturn) {
+            return redirect()->away($frontendUrl . '?' . http_build_query([
+                'status' => 'FAILED',
+                'merchantTxnNo' => $order->order_number,
+                'order_id' => $order->id,
+                'responseCode' => $responseCode ?? 'ERR',
+                'message' => $failureReason,
+            ]));
+        }
+
+        return $this->json(['success' => false, 'message' => $failureReason], 400);
     }
 
     /**

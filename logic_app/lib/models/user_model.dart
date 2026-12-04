@@ -61,7 +61,7 @@ class UserModel {
   static UserModel defaultDemoClient() {
     return UserModel(
       id: 1,
-      name: 'Jesvin Client',
+      name: 'Dan Govas',
       email: 'client@logiclabz.com',
       companyName: 'Logic Enterprise Solutions Ltd',
       phone: '+91 9876543210',

@@ -17,7 +17,7 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final _formKey = GlobalKey<FormState>();
   final _companyCtrl = TextEditingController(text: 'Logic Enterprise Solutions Ltd');
-  final _nameCtrl = TextEditingController(text: 'Jesvin Mathew');
+  final _nameCtrl = TextEditingController(text: 'Dan Govas');
   final _emailCtrl = TextEditingController(text: 'client@logiclabz.com');
   final _phoneCtrl = TextEditingController(text: '+91 9876543210');
   final _gstinCtrl = TextEditingController(text: '29ABCDE1234F1Z5');

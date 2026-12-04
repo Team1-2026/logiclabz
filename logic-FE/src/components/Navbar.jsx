@@ -1,7 +1,8 @@
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { Menu, X, ChevronDown } from "lucide-react";
+import { Menu, X, ChevronDown, Package, LogIn, LogOut } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { useAuth } from "@/context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 
 const navLinks = [
@@ -24,10 +25,12 @@ const serviceLinks = [
 
 const Navbar = () => {
   const { theme } = useTheme();
+  const { isAuthenticated, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -44,7 +47,7 @@ const Navbar = () => {
   const isDark = theme === "dark";
 
   const linkClass = (isActive) =>
-    `relative px-3 lg:px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+    `relative px-2.5 xl:px-3.5 py-2 text-xs xl:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
       isActive
         ? "text-[#007AFF]"
         : isDark
@@ -59,9 +62,9 @@ const Navbar = () => {
         scrolled ? "py-3" : "py-5"
       }`}
     >
-      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div
-          className={`flex items-center justify-between rounded-2xl px-4 sm:px-6 py-3 border transition-all duration-300 backdrop-blur-xl ${
+          className={`flex items-center justify-between gap-3 rounded-2xl px-4 sm:px-5 py-3 border transition-all duration-300 backdrop-blur-xl ${
             isDark
               ? "border-white/10 bg-[#050a14]/70"
               : "border-black/8 bg-white/80"
@@ -75,11 +78,11 @@ const Navbar = () => {
             <img
               src="/logo.png"
               alt="LogicLabz"
-              className="h-14 sm:h-16 w-auto object-contain relative z-20 drop-shadow-[0_8px_24px_rgba(0,122,255,0.45)] transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-0.5"
+              className="h-12 sm:h-14 w-auto object-contain relative z-20 drop-shadow-[0_8px_24px_rgba(0,122,255,0.45)] transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-0.5"
             />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-0.5 absolute left-1/2 -translate-x-1/2">
+          <nav className="hidden lg:flex items-center gap-0.5 mx-auto">
             {navLinks.map((l) =>
               l.hasDropdown ? (
                 <div
@@ -171,11 +174,46 @@ const Navbar = () => {
             )}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            {isAuthenticated ? (
+              <>
+                <Link
+                  to="/portal"
+                  data-testid="nav-my-products"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/20 text-[#007AFF] text-xs xl:text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  <Package className="w-3.5 h-3.5" /> My Products
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate("/login");
+                  }}
+                  title="Sign Out"
+                  className="hidden sm:inline-flex w-9 h-9 items-center justify-center rounded-full border border-white/10 hover:bg-rose-500/15 hover:border-rose-500/30 text-slate-300 hover:text-rose-400 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                data-testid="nav-client-login"
+                className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs xl:text-sm font-semibold transition-colors whitespace-nowrap ${
+                  isDark
+                    ? "border-white/15 hover:bg-white/10 text-slate-200"
+                    : "border-black/15 hover:bg-black/5 text-slate-700"
+                }`}
+              >
+                <LogIn className="w-3.5 h-3.5 text-[#007AFF]" /> Client Login
+              </Link>
+            )}
+
             <Link
               to="/contact"
               data-testid="nav-cta-consultation"
-              className="hidden sm:inline-flex items-center px-5 py-2.5 rounded-full bg-[#007AFF] hover:bg-[#0066D9] text-white text-sm font-semibold transition-colors"
+              className="hidden sm:inline-flex items-center px-4 py-2 rounded-full bg-[#007AFF] hover:bg-[#0066D9] text-white text-xs xl:text-sm font-semibold transition-colors whitespace-nowrap"
             >
               Get in Touch
             </Link>
@@ -225,6 +263,34 @@ const Navbar = () => {
                   {l.label}
                 </NavLink>
               ))}
+              {isAuthenticated ? (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Link
+                    to="/portal"
+                    className="text-center px-4 py-3 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/10 text-[#007AFF] text-sm font-semibold"
+                  >
+                    My Products
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      setOpen(false);
+                      navigate("/login");
+                    }}
+                    className="text-center px-4 py-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-400 text-sm font-semibold"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  to="/login"
+                  className="mt-2 block text-center px-4 py-3 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold"
+                >
+                  Client Login
+                </Link>
+              )}
               <Link
                 to="/contact"
                 className="mt-2 block text-center px-4 py-3 rounded-xl bg-[#007AFF] text-white text-sm font-semibold"

@@ -2,6 +2,7 @@ import "@/styles/App.css";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { AuthProvider } from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Seo from "@/components/Seo";
@@ -17,6 +18,8 @@ import TopLevelTeam from "@/views/TopLevelTeam";
 import Terms from "@/views/Terms";
 import Privacy from "@/views/Privacy";
 import PaymentCallback from "@/views/PaymentCallback";
+import CustomerLogin from "@/views/CustomerLogin";
+import CustomerPortal from "@/views/CustomerPortal";
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -29,32 +32,36 @@ const ScrollToTop = () => {
 function App() {
   return (
     <ThemeProvider>
-      <div className="App relative min-h-screen bg-background text-foreground">
-        <BrowserRouter>
-          <Seo />
-          <ScrollToTop />
-          <Navbar />
-          <main>
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/services" element={<Services />} />
-              <Route path="/products" element={<Products />} />
-              <Route path="/certifications" element={<Certifications />} />
-              <Route path="/certifications/:slug" element={<CertificationDetail />} />
-              <Route path="/portfolio" element={<Portfolio />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/top-level-team" element={<TopLevelTeam />} />
-              <Route path="/marketing-team" element={<TopLevelTeam />} />
-              <Route path="/contact" element={<Contact />} />
-              <Route path="/terms" element={<Terms />} />
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="/payment/callback" element={<PaymentCallback />} />
-              <Route path="*" element={<Home />} />
-            </Routes>
-          </main>
-          <Footer />
-        </BrowserRouter>
-      </div>
+      <AuthProvider>
+        <div className="App relative min-h-screen bg-background text-foreground">
+          <BrowserRouter>
+            <Seo />
+            <ScrollToTop />
+            <Navbar />
+            <main>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/services" element={<Services />} />
+                <Route path="/products" element={<Products />} />
+                <Route path="/certifications" element={<Certifications />} />
+                <Route path="/certifications/:slug" element={<CertificationDetail />} />
+                <Route path="/portfolio" element={<Portfolio />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/top-level-team" element={<TopLevelTeam />} />
+                <Route path="/marketing-team" element={<TopLevelTeam />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/payment/callback" element={<PaymentCallback />} />
+                <Route path="/login" element={<CustomerLogin />} />
+                <Route path="/portal" element={<CustomerPortal />} />
+                <Route path="*" element={<Home />} />
+              </Routes>
+            </main>
+            <Footer />
+          </BrowserRouter>
+        </div>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

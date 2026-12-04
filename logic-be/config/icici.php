@@ -3,6 +3,10 @@
 return [
     'env' => env('ICICI_ENV', 'UAT'), // 'UAT' or 'LIVE'
 
+    'simulate_fallback' => filter_var(env('ICICI_SIMULATE_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+
+    'frontend_callback_url' => env('ICICI_FRONTEND_CALLBACK_URL', 'http://localhost:3000/payment/callback'),
+
     'UAT' => [
         'merchant_id'   => env('ICICI_UAT_MERCHANT_ID', '100000000007164'),
         'aggregator_id' => env('ICICI_UAT_AGGREGATOR_ID', 'A100000000007164'),
@@ -12,7 +16,7 @@ return [
             'status'        => 'https://pgpayuat.icicibank.com/tsp/pg/api/command',
             'refund'        => 'https://pgpayuat.icicibank.com/tsp/pg/api/command',
         ],
-        'return_url'    => env('ICICI_RETURN_URL', 'http://localhost:3000/payment/callback'),
+        'return_url'    => env('ICICI_RETURN_URL', 'http://127.0.0.1:8000/api/v1/payment/callback'),
     ],
 
     'LIVE' => [

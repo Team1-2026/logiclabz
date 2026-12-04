@@ -100,7 +100,7 @@ class AdminProvider extends ChangeNotifier {
           setupCharge: 5000.0,
           status: 'completed',
           createdAt: '2026-11-04 18:00:00',
-          customer: {'name': 'Jesvin Client', 'company_name': 'Logic Enterprise Solutions Ltd'},
+          customer: {'name': 'Dan Govas', 'company_name': 'Logic Enterprise Solutions Ltd'},
         ),
         OrderModel(
           id: 2,

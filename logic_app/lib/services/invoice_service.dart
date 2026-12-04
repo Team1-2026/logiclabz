@@ -130,7 +130,7 @@ class InvoiceService {
           InvoiceItem(description: 'Custom Domain Setup (.com)', quantity: 1, unitPrice: 999.0, total: 999.0),
         ],
         customer: {
-          'name': 'Jesvin Client',
+          'name': 'Dan Govas',
           'company_name': 'Logic Enterprise Solutions Ltd',
           'email': 'client@logiclabz.com',
           'phone': '+91 9876543210',

@@ -16,7 +16,7 @@ class CustomerPortalProductSeeder extends Seeder
         $customer = User::firstOrCreate(
             ['email' => 'client@logiclabz.com'],
             [
-                'name' => 'Jesvin Client',
+                'name' => 'Dan Govas',
                 'password' => Hash::make('password123'),
                 'company_name' => 'Logic Enterprise Solutions Ltd',
                 'phone' => '+91 9876543210',

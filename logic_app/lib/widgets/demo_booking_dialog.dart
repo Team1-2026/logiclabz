@@ -17,7 +17,7 @@ class DemoBookingDialog extends StatefulWidget {
 }
 
 class _DemoBookingDialogState extends State<DemoBookingDialog> {
-  final _nameCtrl = TextEditingController(text: 'Jesvin Mathew');
+  final _nameCtrl = TextEditingController(text: 'Dan Govas');
   final _emailCtrl = TextEditingController(text: 'client@logiclabz.com');
   final _companyCtrl = TextEditingController(text: 'Logic Enterprise Solutions');
   final _phoneCtrl = TextEditingController(text: '+91 9876543210');

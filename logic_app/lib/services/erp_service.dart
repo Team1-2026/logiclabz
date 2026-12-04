@@ -331,7 +331,7 @@ class ErpService {
     return [
       ErpCustomerModel(
         id: 1,
-        name: 'Jesvin Client',
+        name: 'Dan Govas',
         companyName: 'Logic Enterprise Solutions Ltd',
         email: 'client@logiclabz.com',
         phone: '+91 9876543210',

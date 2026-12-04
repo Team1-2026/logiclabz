@@ -195,7 +195,7 @@ class InvoiceDetailDialog extends StatelessWidget {
                                     invoice.customer?['company_name'] ?? 'Logic Enterprise Solutions Ltd',
                                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
                                   ),
-                                  Text(invoice.customer?['name'] ?? 'Jesvin Client', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                                  Text(invoice.customer?['name'] ?? 'Dan Govas', style: const TextStyle(fontSize: 12, color: Colors.black87)),
                                   Text(invoice.customer?['email'] ?? 'client@logiclabz.com', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                                 ],
                               ),
