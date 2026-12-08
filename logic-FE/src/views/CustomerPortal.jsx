@@ -17,11 +17,13 @@ import {
   Printer,
   Calendar,
   Layers,
+  QrCode,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { printTaxInvoice } from "@/lib/printInvoice";
+import UpiQrCode from "@/components/UpiQrCode";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -45,6 +47,9 @@ export default function CustomerPortal() {
   const [hostingServers, setHostingServers] = useState([]);
   const [domains, setDomains] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [activeQrInvoiceId, setActiveQrInvoiceId] = useState(null);
+  const [qrLoadingId, setQrLoadingId] = useState(null);
+  const [verifyingOrderId, setVerifyingOrderId] = useState(null);
 
   const loadPortalData = useCallback(async (showSpinner = true) => {
     if (!token) return;
@@ -109,6 +114,86 @@ export default function CustomerPortal() {
     logout();
     toast.success("Signed out successfully.");
     navigate("/login");
+  };
+
+  const handleToggleOrGenerateQr = async (inv, forceRefresh = false) => {
+    if (!forceRefresh && inv.qr_code_data && activeQrInvoiceId === inv.id) {
+      setActiveQrInvoiceId(null);
+      return;
+    }
+    if (!forceRefresh && inv.qr_code_data) {
+      setActiveQrInvoiceId(inv.id);
+      return;
+    }
+
+    setQrLoadingId(inv.id);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/invoices/generate-qr`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          invoice_id: inv.id,
+          order_id: inv.order_id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Could not generate UPI QR.");
+      }
+
+      setInvoices((prev) =>
+        prev.map((item) =>
+          item.id === inv.id
+            ? {
+                ...item,
+                qr_code_data: data.upi_qr,
+                qr_expires_at: data.expires_at,
+              }
+            : item
+        )
+      );
+      setActiveQrInvoiceId(inv.id);
+      toast.success("UPI Payment QR generated!");
+    } catch (err) {
+      toast.error(err.message || "Failed to generate QR.");
+    } finally {
+      setQrLoadingId(null);
+    }
+  };
+
+  const handleVerifyInvoicePayment = async (inv) => {
+    if (!inv.order_id) return;
+    setVerifyingOrderId(inv.order_id);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/v1/orders/${inv.order_id}/verify-payment`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({}),
+        }
+      );
+      const data = await res.json();
+      if (data.success && data.status === "paid") {
+        toast.success("Payment confirmed! Product license activated.");
+        setActiveQrInvoiceId(null);
+        loadPortalData(true);
+      } else {
+        toast.info(data.message || "Payment is still pending confirmation.");
+      }
+    } catch (err) {
+      toast.error(err.message || "Could not check payment status.");
+    } finally {
+      setVerifyingOrderId(null);
+    }
   };
 
   const formatDate = (iso) => {
@@ -206,7 +291,7 @@ export default function CustomerPortal() {
             <div className="p-4 rounded-2xl bg-black/25 border border-white/5">
               <span className="text-[11px] text-slate-400">Paid Invoices</span>
               <div className="text-2xl font-bold text-white mt-1">
-                {invoices.length}
+                {invoices.filter((inv) => inv.status === "paid").length}
               </div>
             </div>
           </div>
@@ -459,76 +544,174 @@ export default function CustomerPortal() {
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {invoices.map((inv) => (
-                      <div
-                        key={inv.id}
-                        className="rounded-2xl border border-white/10 bg-[#0a1628]/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2.5 flex-wrap">
-                            <span className="font-mono font-bold text-sm text-[#007AFF]">
-                              {inv.invoice_number}
-                            </span>
-                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
-                              {inv.status}
-                            </span>
-                            {inv.order?.order_number && (
-                              <span className="text-xs text-slate-400 font-mono">
-                                Order: {inv.order.order_number}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-400">
-                            Paid on {formatDate(inv.paid_at || inv.created_at)} via{" "}
-                            {inv.payment_method || "ICICI Payment Gateway"}
-                          </p>
-                          {inv.order?.items?.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 pt-2">
-                              {inv.order.items.map((it) => (
-                                <span
-                                  key={it.id}
-                                  className="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300"
-                                >
-                                  {it.item_name}
+                    {invoices.map((inv) => {
+                      const isPaid = inv.status === "paid";
+                      const isQrOpen = activeQrInvoiceId === inv.id;
+
+                      return (
+                        <div
+                          key={inv.id}
+                          className="rounded-2xl border border-white/10 bg-[#0a1628]/80 p-5 sm:p-6 space-y-4"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2.5 flex-wrap">
+                                <span className="font-mono font-bold text-sm text-[#007AFF]">
+                                  {inv.invoice_number}
                                 </span>
-                              ))}
+                                <span
+                                  className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                                    isPaid
+                                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                                      : "bg-amber-500/10 border-amber-500/30 text-amber-400"
+                                  }`}
+                                >
+                                  {inv.status}
+                                </span>
+                                {inv.order?.order_number && (
+                                  <span className="text-xs text-slate-400 font-mono">
+                                    Order: {inv.order.order_number}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-400">
+                                {isPaid ? (
+                                  <>
+                                    Paid on {formatDate(inv.paid_at || inv.created_at)} via{" "}
+                                    {inv.payment_method || "ICICI Payment Gateway"}
+                                  </>
+                                ) : (
+                                  <>
+                                    Generated on {formatDate(inv.created_at)} • Awaiting UPI / Gateway Payment
+                                  </>
+                                )}
+                              </p>
+                              {inv.order?.items?.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 pt-2">
+                                  {inv.order.items.map((it) => (
+                                    <span
+                                      key={it.id}
+                                      className="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300"
+                                    >
+                                      {it.item_name}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center sm:flex-col sm:items-end justify-between gap-2 shrink-0">
+                              <div className="text-right">
+                                <div
+                                  className={`text-lg font-bold ${
+                                    isPaid ? "text-emerald-400" : "text-amber-400"
+                                  }`}
+                                >
+                                  {formatINR(inv.total_amount)}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  Incl. GST ({formatINR(inv.tax_amount)})
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {!isPaid && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleOrGenerateQr(inv)}
+                                    disabled={qrLoadingId === inv.id}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#007AFF] hover:bg-[#0066D9] text-white text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    {qrLoadingId === inv.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <QrCode className="w-3.5 h-3.5" />
+                                    )}
+                                    {isQrOpen ? "Hide QR" : "Scan & Pay QR"}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    printTaxInvoice({
+                                      invoiceNumber: inv.invoice_number,
+                                      orderNumber: inv.order?.order_number,
+                                      status: inv.status,
+                                      paidAt: inv.paid_at || inv.created_at,
+                                      paymentMethod: inv.payment_method,
+                                      transactionId: inv.payment_gateway_id,
+                                      subtotal: inv.amount,
+                                      taxAmount: inv.tax_amount,
+                                      totalAmount: inv.total_amount,
+                                      qrCodeData: inv.qr_code_data,
+                                      items: inv.order?.items || [],
+                                      customer: user || {},
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/10 text-xs font-semibold transition cursor-pointer"
+                                >
+                                  <Printer className="w-3.5 h-3.5" /> Print
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Expandable Live UPI Payment QR Panel for Unpaid Invoices */}
+                          {!isPaid && isQrOpen && inv.qr_code_data && (
+                            <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-center gap-5 bg-black/25 rounded-2xl p-4">
+                              <UpiQrCode value={inv.qr_code_data} size={150} />
+                              <div className="flex-1 text-center sm:text-left space-y-2">
+                                <div className="text-xs font-bold text-[#007AFF] uppercase tracking-wider">
+                                  Scan to Pay Exact Invoice Amount
+                                </div>
+                                <div className="text-xl font-extrabold text-white">
+                                  {formatINR(inv.total_amount)}
+                                </div>
+                                <p className="text-xs text-slate-400">
+                                  Scan with GPay, PhonePe, Paytm, or any UPI app. Order Ref:{" "}
+                                  <span className="font-mono text-slate-200">
+                                    {inv.order?.order_number || inv.invoice_number}
+                                  </span>
+                                </p>
+                                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                                  <a
+                                    href={inv.qr_code_data}
+                                    className="px-3.5 py-2 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/20 text-[#007AFF] text-xs font-bold inline-flex items-center gap-1.5 transition"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" /> Open UPI App
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleOrGenerateQr(inv, true)}
+                                    disabled={qrLoadingId === inv.id}
+                                    className="px-3.5 py-2 rounded-xl border border-white/10 hover:bg-white/10 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                                  >
+                                    <RefreshCw
+                                      className={`w-3.5 h-3.5 ${
+                                        qrLoadingId === inv.id ? "animate-spin" : ""
+                                      }`}
+                                    />
+                                    Refresh QR
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleVerifyInvoicePayment(inv)}
+                                    disabled={verifyingOrderId === inv.order_id}
+                                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    {verifyingOrderId === inv.order_id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                    )}
+                                    Check Payment Status
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           )}
                         </div>
-
-                        <div className="flex items-center sm:flex-col sm:items-end justify-between gap-2 shrink-0">
-                          <div className="text-right">
-                            <div className="text-lg font-bold text-emerald-400">
-                              {formatINR(inv.total_amount)}
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              Incl. GST ({formatINR(inv.tax_amount)})
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              printTaxInvoice({
-                                invoiceNumber: inv.invoice_number,
-                                orderNumber: inv.order?.order_number,
-                                status: inv.status,
-                                paidAt: inv.paid_at || inv.created_at,
-                                paymentMethod: inv.payment_method,
-                                transactionId: inv.payment_gateway_id,
-                                subtotal: inv.amount,
-                                taxAmount: inv.tax_amount,
-                                totalAmount: inv.total_amount,
-                                items: inv.order?.items || [],
-                                customer: user || {},
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/10 text-xs font-semibold transition cursor-pointer"
-                          >
-                            <Printer className="w-3.5 h-3.5" /> Print
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

@@ -1,6 +1,9 @@
+import QRCode from "qrcode";
+
 /**
  * Prints a clean single-page A4 Tax Invoice using a hidden iframe
  * so the website navbar, footer, and dark backgrounds are excluded.
+ * Embeds the live UPI Payment QR automatically when unpaid qrCodeData is provided.
  */
 
 function escapeHtml(value) {
@@ -32,7 +35,7 @@ function formatDisplayDate(iso) {
   });
 }
 
-export function printTaxInvoice({
+export async function printTaxInvoice({
   invoiceNumber,
   orderNumber,
   status = "PAID",
@@ -42,6 +45,7 @@ export function printTaxInvoice({
   subtotal,
   taxAmount,
   totalAmount,
+  qrCodeData,
   items = [],
   customer = {},
 }) {
@@ -79,6 +83,35 @@ export function printTaxInvoice({
         </tr>`;
     })
     .join("");
+
+  const isPaid = String(status).toUpperCase() === "PAID";
+  let qrDataUrl = "";
+  if (qrCodeData && !isPaid) {
+    try {
+      qrDataUrl = await QRCode.toDataURL(qrCodeData, {
+        width: 240,
+        margin: 1,
+        color: { dark: "#0f172a", light: "#ffffff" },
+      });
+    } catch {
+      qrDataUrl = "";
+    }
+  }
+
+  const qrBlockHtml = qrDataUrl
+    ? `
+      <div class="qr-box">
+        <img src="${qrDataUrl}" alt="Scan to Pay UPI QR" width="116" height="116" />
+        <div>
+          <div class="section-label" style="color: #007AFF;">Scan to Pay via UPI</div>
+          <div class="info-line">
+            Scan with GPay, PhonePe, Paytm or any UPI app to pay the exact invoice amount:<br />
+            <strong style="font-size: 14px; color: #0f172a;">${escapeHtml(formatCurrencyINR(computedTotal))}</strong><br />
+            <span style="font-size: 11px; color: #64748b;">Ref: <span class="mono">${escapeHtml(orderNumber || invoiceNumber || "—")}</span></span>
+          </div>
+        </div>
+      </div>`
+    : "";
 
   const logoUrl = `${window.location.origin}/logo.png`;
   const customerName = customer.name || "Valued Customer";
@@ -125,9 +158,9 @@ export function printTaxInvoice({
       font-weight: 700;
       text-transform: uppercase;
       border-radius: 999px;
-      background: #dcfce7;
-      color: #166534;
-      border: 1px solid #86efac;
+      background: ${isPaid ? "#dcfce7" : "#fef3c7"};
+      color: ${isPaid ? "#166534" : "#92400e"};
+      border: 1px solid ${isPaid ? "#86efac" : "#fcd34d"};
     }
     .grid {
       display: grid;
@@ -160,8 +193,30 @@ export function printTaxInvoice({
       letter-spacing: 0.05em;
     }
     thead th:last-child { text-align: right; }
-    .totals-wrap { display: flex; justify-content: flex-end; margin-top: 18px; }
-    .totals { width: 290px; font-size: 13px; }
+    .bottom-row {
+      display: flex;
+      justify-content: ${qrDataUrl ? "space-between" : "flex-end"};
+      align-items: flex-start;
+      gap: 24px;
+      margin-top: 18px;
+    }
+    .qr-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      max-width: 400px;
+    }
+    .qr-box img {
+      display: block;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .totals { width: 290px; font-size: 13px; margin-left: auto; }
     .total-row {
       display: flex;
       justify-content: space-between;
@@ -179,7 +234,7 @@ export function printTaxInvoice({
       color: #007AFF;
     }
     .footer {
-      margin-top: 36px;
+      margin-top: 32px;
       padding-top: 14px;
       border-top: 1px solid #e2e8f0;
       font-size: 11px;
@@ -248,7 +303,8 @@ export function printTaxInvoice({
       </tbody>
     </table>
 
-    <div class="totals-wrap">
+    <div class="bottom-row">
+      ${qrBlockHtml}
       <div class="totals">
         <div class="total-row">
           <span>Subtotal</span>
@@ -259,7 +315,7 @@ export function printTaxInvoice({
           <span>${escapeHtml(formatCurrencyINR(computedTax))}</span>
         </div>
         <div class="grand-total">
-          <span>Total Paid</span>
+          <span>${isPaid ? "Total Paid" : "Amount Due"}</span>
           <span>${escapeHtml(formatCurrencyINR(computedTotal))}</span>
         </div>
       </div>

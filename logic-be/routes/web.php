@@ -36,6 +36,9 @@ Route::prefix('api/v1')->group(function () {
     Route::get('auth/me', [CustomerPortalApiController::class, 'me']);
     Route::put('customer/profile', [CustomerPortalApiController::class, 'updateProfile']);
     Route::post('checkout/initiate', [CustomerPortalApiController::class, 'checkout']);
+    Route::post('invoices/generate-qr', [CustomerPortalApiController::class, 'generateInvoiceQr']);
+    Route::get('orders/{orderId}/qr', [CustomerPortalApiController::class, 'getOrderQr']);
+    Route::post('orders/{orderId}/verify-payment', [CustomerPortalApiController::class, 'verifyOrderPayment']);
     Route::any('payment/callback', [CustomerPortalApiController::class, 'paymentCallback']);
     Route::any('payment/webhook', [CustomerPortalApiController::class, 'paymentCallback']);
     Route::get('customer/dashboard', [CustomerPortalApiController::class, 'dashboard']);

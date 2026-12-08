@@ -14,12 +14,16 @@ import {
   Square,
   Layers,
   Fuel,
+  QrCode,
+  RefreshCw,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { printTaxInvoice } from "@/lib/printInvoice";
+import UpiQrCode from "@/components/UpiQrCode";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -83,8 +87,12 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
   const navigate = useNavigate();
   const isDark = theme === "dark";
 
-  const [step, setStep] = useState("config"); // 'config' | 'success'
+  const [step, setStep] = useState("config"); // 'config' | 'qr' | 'success'
   const [loading, setLoading] = useState(false);
+  const [paymentMode, setPaymentMode] = useState("icici_pg"); // 'icici_pg' | 'upi_qr'
+  const [qrInfo, setQrInfo] = useState(null);
+  const [verifyingQr, setVerifyingQr] = useState(false);
+  const [refreshingQr, setRefreshingQr] = useState(false);
 
   // Modular vs Standalone Detection
   const isModular =
@@ -118,7 +126,7 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
   const [companyName, setCompanyName] = useState("");
   const [gstin, setGstin] = useState("");
   const [portalPassword, setPortalPassword] = useState("");
-  const [customerNotes, setCustomerNotes] = useState("");
+  const [customerNotes] = useState("");
 
   // Add-ons
   const [includeDomain, setIncludeDomain] = useState(false);
@@ -128,9 +136,13 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
   const [orderData, setOrderData] = useState(null);
   const [provisionedInfo, setProvisionedInfo] = useState(null);
 
-  // Reset when product changes and pre-fill logged-in user details
+  // Reset when a different product is opened
+  const productSlug = product?.slug;
   useEffect(() => {
-    if (product) {
+    if (!productSlug) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
       if (isModular) {
         setSelectedModules(["ACCOUNTING", "INVENTORY", "SALES_POS"]);
       } else {
@@ -138,18 +150,29 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
       }
       setUserTier("starter");
       setUserCount(5);
+      setPaymentMode("icici_pg");
+      setQrInfo(null);
       setStep("config");
-    }
-  }, [product?.slug]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [productSlug, isModular]);
 
   useEffect(() => {
-    if (isAuthenticated && user) {
+    if (!isAuthenticated || !user) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
       setName((prev) => prev || user.name || "");
       setEmail((prev) => prev || user.email || "");
       setPhone((prev) => prev || user.phone || "");
       setCompanyName((prev) => prev || user.company_name || "");
       setGstin((prev) => prev || user.gstin || "");
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [isAuthenticated, user, isOpen]);
 
   if (!isOpen || !product) return null;
@@ -236,6 +259,7 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
         hosting_addon: {
           selected: includeHosting,
         },
+        payment_mode: paymentMode,
         customer_notes: customerNotes,
       };
 
@@ -258,6 +282,31 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
 
       const initiateData = await initiateRes.json();
       setOrderData(initiateData.order);
+
+      const companySlug = (companyName || name).toLowerCase().replace(/[^a-z0-9]/g, "");
+      const instanceDomain = `${companySlug}.${product.slug === "logic-erp" ? "erplogic.com" : "cloudlogic.com"}`;
+      const generatedInvoiceNo =
+        initiateData.invoice?.invoice_number ||
+        `INV-${new Date().getFullYear()}-000${initiateData.order.id}`;
+
+      if (paymentMode === "upi_qr") {
+        const upiQr = initiateData.qr?.upi_qr || initiateData.invoice?.qr_code_data;
+        if (!upiQr) {
+          throw new Error(initiateData.qr?.message || "Could not generate UPI QR code.");
+        }
+        setProvisionedInfo({
+          instanceUrl: `https://${instanceDomain}`,
+          invoiceNumber: generatedInvoiceNo,
+        });
+        setQrInfo({
+          upi_qr: upiQr,
+          expires_at: initiateData.qr?.expires_at || initiateData.invoice?.qr_expires_at,
+          is_simulated: initiateData.qr?.is_simulated === true,
+        });
+        setStep("qr");
+        toast.success("UPI Payment QR generated for your invoice!");
+        return;
+      }
 
       // Complete payment via sandbox simulation or live ICICI redirect
       const isSimulated = initiateData.payment?.is_simulated === true;
@@ -283,14 +332,10 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
           setSession(callbackData.token, callbackData.user);
         }
 
-        const companySlug = (companyName || name).toLowerCase().replace(/[^a-z0-9]/g, "");
-        const instanceDomain = `${companySlug}.${product.slug === "logic-erp" ? "erplogic.com" : "cloudlogic.com"}`;
-
         setProvisionedInfo({
           instanceUrl: `https://${instanceDomain}`,
           invoiceNumber:
-            callbackData.order?.invoice?.invoice_number ||
-            `INV-${new Date().getFullYear()}-000${initiateData.order.id}`,
+            callbackData.order?.invoice?.invoice_number || generatedInvoiceNo,
         });
 
         setStep("success");
@@ -311,7 +356,75 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
     }
   };
 
-  const handlePrintModalInvoice = () => {
+  const handleRefreshQr = async () => {
+    if (!orderData?.id) return;
+    setRefreshingQr(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/invoices/generate-qr`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ order_id: orderData.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to refresh QR");
+      }
+      setQrInfo({
+        upi_qr: data.upi_qr,
+        expires_at: data.expires_at,
+        is_simulated: data.is_simulated === true,
+      });
+      toast.success("QR code refreshed!");
+    } catch (err) {
+      toast.error(err.message || "Unable to refresh QR code.");
+    } finally {
+      setRefreshingQr(false);
+    }
+  };
+
+  const handleVerifyQrPayment = async () => {
+    if (!orderData?.id) return;
+    setVerifyingQr(true);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/v1/orders/${orderData.id}/verify-payment`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            is_simulated: qrInfo?.is_simulated ? "1" : "0",
+          }),
+        }
+      );
+      const data = await res.json();
+      if (data.success && data.status === "paid") {
+        if (data.token && data.user) {
+          setSession(data.token, data.user);
+        }
+        setStep("success");
+        toast.success("UPI payment confirmed! Subscription activated.");
+      } else {
+        toast.info(
+          data.message ||
+            "Payment not confirmed yet. Complete the UPI payment and click Verify again."
+        );
+      }
+    } catch (err) {
+      toast.error(err.message || "Failed to verify payment status.");
+    } finally {
+      setVerifyingQr(false);
+    }
+  };
+
+  const handlePrintModalInvoice = (qrData = null, invoiceStatus = "PAID") => {
     const lineItems = [
       { item_name: `${product.title} (Base Annual License)`, unit_price: basePrice },
     ];
@@ -347,10 +460,12 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
     printTaxInvoice({
       invoiceNumber: provisionedInfo?.invoiceNumber,
       orderNumber: orderData?.order_number,
-      status: "PAID",
+      status: invoiceStatus,
+      paymentMethod: paymentMode === "upi_qr" ? "ICICI UPI QR" : "ICICI Bank Payment Gateway",
       subtotal: orderData?.subtotal ?? subtotal,
       taxAmount: orderData?.tax ?? taxAmount,
       totalAmount: orderData?.total ?? totalAmount,
+      qrCodeData: qrData,
       items: lineItems,
       customer: {
         name,
@@ -888,6 +1003,54 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
                   </div>
                 </div>
 
+                {/* 7. Payment Mode Selector */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                    5. Choose Payment Method
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMode("icici_pg")}
+                      className={`p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-start gap-3 ${
+                        paymentMode === "icici_pg"
+                          ? "border-[#007AFF] bg-[#007AFF]/10 ring-1 ring-[#007AFF]"
+                          : isDark
+                          ? "border-white/5 bg-[#131C31]/50 hover:border-white/20"
+                          : "border-slate-200 bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <CreditCard className="w-4 h-4 text-[#007AFF] mt-0.5 shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold">ICICI Bank Gateway</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          Cards, NetBanking &amp; UPI Checkout
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMode("upi_qr")}
+                      className={`p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-start gap-3 ${
+                        paymentMode === "upi_qr"
+                          ? "border-[#007AFF] bg-[#007AFF]/10 ring-1 ring-[#007AFF]"
+                          : isDark
+                          ? "border-white/5 bg-[#131C31]/50 hover:border-white/20"
+                          : "border-slate-200 bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <QrCode className="w-4 h-4 text-[#007AFF] mt-0.5 shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold">Scan UPI Payment QR</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          Auto-generates invoice QR for {formatINR(totalAmount)}
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
                 {/* Submit CTA */}
                 <div className="pt-2">
                   <button
@@ -898,7 +1061,14 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
                     {loading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Initiating Payment Gateway Session...
+                        {paymentMode === "upi_qr"
+                          ? "Generating Invoice & UPI QR Code..."
+                          : "Initiating Payment Gateway Session..."}
+                      </>
+                    ) : paymentMode === "upi_qr" ? (
+                      <>
+                        <QrCode className="w-4 h-4" />
+                        Generate Invoice &amp; UPI QR ({formatINR(totalAmount)})
                       </>
                     ) : (
                       <>
@@ -910,10 +1080,85 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
 
                   <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 mt-3 text-center">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>256-Bit SSL Encrypted • Instant License Key Delivery • Official GST Invoice</span>
+                    <span>256-Bit SSL Encrypted • Instant License Provisioning • Official GST Invoice</span>
                   </div>
                 </div>
               </form>
+            )}
+
+            {/* Dynamic UPI QR Payment Screen */}
+            {step === "qr" && qrInfo && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="text-center py-2 space-y-5"
+              >
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/30">
+                    Awaiting UPI Payment
+                  </span>
+                  <h3 className="text-2xl font-bold mt-2">Scan QR Code to Pay</h3>
+                  <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                    Scan with Google Pay, PhonePe, Paytm, or any UPI app. The exact invoice amount is pre-locked.
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-center justify-center">
+                  <UpiQrCode value={qrInfo.upi_qr} size={196} />
+                  <div className="mt-4 text-2xl font-extrabold text-[#007AFF]">
+                    {formatINR(orderData?.total || totalAmount)}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-400 font-mono">
+                    <span>Order: {orderData?.order_number}</span>
+                    <span>•</span>
+                    <span>Invoice: {provisionedInfo?.invoiceNumber}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <a
+                    href={qrInfo.upi_qr}
+                    className="px-4 py-2.5 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/20 text-[#007AFF] text-xs font-bold inline-flex items-center gap-1.5 transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Open in UPI App
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleRefreshQr}
+                    disabled={refreshingQr}
+                    className="px-4 py-2.5 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${refreshingQr ? "animate-spin" : ""}`} />
+                    Refresh QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrintModalInvoice(qrInfo.upi_qr, "UNPAID")}
+                    className="px-4 py-2.5 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Print Invoice with QR
+                  </button>
+                </div>
+
+                <div className="pt-2 max-w-md mx-auto">
+                  <button
+                    type="button"
+                    onClick={handleVerifyQrPayment}
+                    disabled={verifyingQr}
+                    className="w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {verifyingQr ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Confirming Payment with Bank...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" /> I Have Completed UPI Payment
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
             )}
 
             {/* Success Celebration Screen */}
@@ -985,7 +1230,7 @@ export default function CheckoutModal({ product, isOpen, onClose }) {
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={handlePrintModalInvoice}
+                    onClick={() => handlePrintModalInvoice()}
                     className="flex-1 py-3 px-4 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <Printer className="w-4 h-4" /> Print / Save Tax Invoice

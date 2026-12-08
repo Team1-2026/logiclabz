@@ -461,7 +461,7 @@ class CustomerPortalApiController extends Controller
             'total_amount' => $totalAmount,
             'currency' => 'INR',
             'status' => 'pending',
-            'payment_method' => 'icici_pg',
+            'payment_method' => $request->input('payment_mode') === 'upi_qr' ? 'upi_qr' : 'icici_pg',
             'payment_status' => 'initiated',
             'customer_notes' => $customerNotes,
             'metadata' => [
@@ -517,7 +517,31 @@ class CustomerPortalApiController extends Controller
             Log::warning('ERP checkout auto-sync warning: ' . $e->getMessage());
         }
 
-        // Initiate ICICI Payment Gateway Session
+        // Auto-create initial unpaid invoice & generate UPI Payment QR for this order ID + amount
+        $invoiceNumber = 'INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
+        $qrResult = $this->iciciPaymentService->generateQr(
+            $order->order_number,
+            $totalAmount,
+            $user->email
+        );
+
+        $invoice = Invoice::updateOrCreate(
+            ['order_id' => $order->id],
+            [
+                'user_id' => $user->id,
+                'invoice_number' => $invoiceNumber,
+                'amount' => $subtotal,
+                'tax_amount' => $taxAmount,
+                'total_amount' => $totalAmount,
+                'currency' => 'INR',
+                'payment_method' => $request->input('payment_mode') === 'upi_qr' ? 'ICICI UPI QR' : 'ICICI Bank Payment Gateway',
+                'status' => 'unpaid',
+                'qr_code_data' => $qrResult['upi_qr'] ?? null,
+                'qr_expires_at' => $qrResult['expires_at'] ?? null,
+            ]
+        );
+
+        // Initiate ICICI Payment Gateway Session (unless caller only requested UPI QR mode)
         $customerPayload = [
             'name' => $user->name,
             'email' => $user->email,
@@ -525,7 +549,13 @@ class CustomerPortalApiController extends Controller
             'gstin' => $user->gstin ?? '',
         ];
 
-        $paymentResult = $this->iciciPaymentService->initiateSale($order, $customerPayload);
+        $paymentResult = $request->input('payment_mode') === 'upi_qr'
+            ? [
+                'success' => true,
+                'mode' => 'upi_qr',
+                'is_simulated' => $qrResult['is_simulated'] ?? false,
+            ]
+            : $this->iciciPaymentService->initiateSale($order, $customerPayload);
 
         return $this->json([
             'success' => true,
@@ -537,6 +567,14 @@ class CustomerPortalApiController extends Controller
                 'total' => $totalAmount,
                 'currency' => 'INR',
             ],
+            'invoice' => [
+                'id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+                'status' => $invoice->status,
+                'qr_code_data' => $invoice->qr_code_data,
+                'qr_expires_at' => $invoice->qr_expires_at?->toIso8601String(),
+            ],
+            'qr' => $qrResult,
             'payment' => $paymentResult,
         ]);
     }
@@ -629,99 +667,8 @@ class CustomerPortalApiController extends Controller
         }
 
         if ($paymentVerified) {
-            if (!$alreadyPaid) {
-                // 1. Mark Order as Paid
-                $order->update([
-                    'status' => 'paid',
-                    'payment_status' => 'captured',
-                    'payment_reference' => $gatewayTxnId,
-                ]);
-            }
-
-            // 2. Generate Digital Invoice
-            $invoiceNumber = 'INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
-            Invoice::firstOrCreate(
-                ['order_id' => $order->id],
-                [
-                    'user_id' => $order->user_id,
-                    'invoice_number' => $invoiceNumber,
-                    'amount' => $order->subtotal_amount,
-                    'tax_amount' => $order->tax_amount,
-                    'total_amount' => $order->total_amount,
-                    'currency' => $order->currency,
-                    'payment_gateway_id' => $gatewayTxnId,
-                    'payment_method' => 'ICICI Bank Payment Gateway',
-                    'status' => 'paid',
-                    'paid_at' => now(),
-                ]
-            );
-
-            // 3. Create Subscription / Services (Status: 'pending_setup' for Manual Provisioning Flow)
+            $invoice = $this->provisionPaidOrder($order, $gatewayTxnId, $alreadyPaid);
             $user = $order->user;
-            foreach ($order->items as $item) {
-                if ($item->item_type === 'base') {
-                    $product = $item->product;
-                    $assignedDomain = strtolower(Str::slug($user->company_name ?? $user->name)) . '.' . ($product->slug === 'enterprise-erp' ? 'erplogic.com' : 'crmlogic.com');
-
-                    // Collect selected modules for this product
-                    $productModuleCodes = $order->items()
-                        ->where('product_id', $product->id)
-                        ->where('item_type', 'module')
-                        ->pluck('item_code')
-                        ->toArray();
-
-                    SubscriptionService::firstOrCreate(
-                        [
-                            'order_id' => $order->id,
-                            'product_id' => $product->id,
-                        ],
-                        [
-                            'user_id' => $user->id,
-                            'service_type' => 'software',
-                            'service_name' => $product->title,
-                            'domain_name' => $assignedDomain,
-                            'instance_url' => 'https://' . $assignedDomain,
-                            'modules_json' => $productModuleCodes,
-                            'status' => 'pending_setup', // Manual Provisioning Workflow
-                            'expiry_date' => now()->addYear(),
-                        ]
-                    );
-                } elseif ($item->item_type === 'domain') {
-                    SubscriptionService::firstOrCreate(
-                        [
-                            'order_id' => $order->id,
-                            'service_type' => 'domain',
-                        ],
-                        [
-                            'user_id' => $user->id,
-                            'product_id' => null,
-                            'service_name' => 'Managed Domain Registration',
-                            'domain_name' => $order->metadata['domain_addon']['name'] ?? 'mycompany.com',
-                            'instance_url' => null,
-                            'modules_json' => ['DNSSEC', 'WHOIS_PRIVACY', 'AUTO_SSL'],
-                            'status' => 'pending_setup',
-                            'expiry_date' => now()->addYear(),
-                        ]
-                    );
-                } elseif ($item->item_type === 'server') {
-                    SubscriptionService::firstOrCreate(
-                        [
-                            'order_id' => $order->id,
-                            'service_type' => 'hosting',
-                        ],
-                        [
-                            'user_id' => $user->id,
-                            'product_id' => null,
-                            'service_name' => 'Cloud Server Space & Managed Hosting',
-                            'domain_name' => 'srv-' . strtolower(Str::random(6)) . '.logiclabz.net',
-                            'instance_url' => null,
-                            'modules_json' => ['NVME_STORAGE', 'NIGHTLY_BACKUPS', '24_7_SLA'],
-                            'status' => 'pending_setup',
-                            'expiry_date' => now()->addYear(),
-                        ]
-                    );
-                }
-            }
 
             if ($isBrowserReturn) {
                 $query = [
@@ -778,6 +725,7 @@ class CustomerPortalApiController extends Controller
                     'tenant_key' => $user->api_token,
                 ],
                 'order' => $order->load('items', 'invoice'),
+                'invoice' => $invoice,
                 'admin_notification' => $adminNotificationPayload,
             ]);
         }
@@ -797,6 +745,326 @@ class CustomerPortalApiController extends Controller
         }
 
         return $this->json(['success' => false, 'message' => $failureReason], 400);
+    }
+
+    /**
+     * Mark a verified order paid, update/create its Invoice as paid, and provision subscriptions.
+     */
+    private function provisionPaidOrder(Order $order, string $gatewayTxnId, bool $alreadyPaid = false): Invoice
+    {
+        if (!$alreadyPaid) {
+            $order->update([
+                'status' => 'paid',
+                'payment_status' => 'captured',
+                'payment_reference' => $gatewayTxnId,
+            ]);
+        }
+
+        $invoiceNumber = 'INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
+        $invoice = Invoice::updateOrCreate(
+            ['order_id' => $order->id],
+            [
+                'user_id' => $order->user_id,
+                'invoice_number' => $invoiceNumber,
+                'amount' => $order->subtotal_amount,
+                'tax_amount' => $order->tax_amount,
+                'total_amount' => $order->total_amount,
+                'currency' => $order->currency,
+                'payment_gateway_id' => $gatewayTxnId,
+                'payment_method' => $order->payment_method === 'upi_qr' ? 'ICICI UPI QR' : 'ICICI Bank Payment Gateway',
+                'status' => 'paid',
+                'paid_at' => now(),
+            ]
+        );
+
+        $user = $order->user;
+        foreach ($order->items as $item) {
+            if ($item->item_type === 'base') {
+                $product = $item->product;
+                $assignedDomain = strtolower(Str::slug($user->company_name ?? $user->name)) . '.' . ($product->slug === 'enterprise-erp' ? 'erplogic.com' : 'crmlogic.com');
+
+                $productModuleCodes = $order->items()
+                    ->where('product_id', $product->id)
+                    ->where('item_type', 'module')
+                    ->pluck('item_code')
+                    ->toArray();
+
+                SubscriptionService::firstOrCreate(
+                    [
+                        'order_id' => $order->id,
+                        'product_id' => $product->id,
+                    ],
+                    [
+                        'user_id' => $user->id,
+                        'service_type' => 'software',
+                        'service_name' => $product->title,
+                        'domain_name' => $assignedDomain,
+                        'instance_url' => 'https://' . $assignedDomain,
+                        'modules_json' => $productModuleCodes,
+                        'status' => 'pending_setup',
+                        'expiry_date' => now()->addYear(),
+                    ]
+                );
+            } elseif ($item->item_type === 'domain') {
+                SubscriptionService::firstOrCreate(
+                    [
+                        'order_id' => $order->id,
+                        'service_type' => 'domain',
+                    ],
+                    [
+                        'user_id' => $user->id,
+                        'product_id' => null,
+                        'service_name' => 'Managed Domain Registration',
+                        'domain_name' => $order->metadata['domain_addon']['name'] ?? 'mycompany.com',
+                        'instance_url' => null,
+                        'modules_json' => ['DNSSEC', 'WHOIS_PRIVACY', 'AUTO_SSL'],
+                        'status' => 'pending_setup',
+                        'expiry_date' => now()->addYear(),
+                    ]
+                );
+            } elseif ($item->item_type === 'server') {
+                SubscriptionService::firstOrCreate(
+                    [
+                        'order_id' => $order->id,
+                        'service_type' => 'hosting',
+                    ],
+                    [
+                        'user_id' => $user->id,
+                        'product_id' => null,
+                        'service_name' => 'Cloud Server Space & Managed Hosting',
+                        'domain_name' => 'srv-' . strtolower(Str::random(6)) . '.logiclabz.net',
+                        'instance_url' => null,
+                        'modules_json' => ['NVME_STORAGE', 'NIGHTLY_BACKUPS', '24_7_SLA'],
+                        'status' => 'pending_setup',
+                        'expiry_date' => now()->addYear(),
+                    ]
+                );
+            }
+        }
+
+        return $invoice;
+    }
+
+    /**
+     * Generate or refresh a dynamic ICICI UPI Payment QR for an order / invoice.
+     * POST /api/v1/invoices/generate-qr
+     */
+    public function generateInvoiceQr(Request $request): JsonResponse
+    {
+        $orderId = $request->input('order_id');
+        $orderNumber = $request->input('order_number') ?? $request->input('merchantRefNo');
+        $invoiceId = $request->input('invoice_id');
+        $invoiceNumber = $request->input('invoice_number');
+
+        $order = null;
+        if ($orderId) {
+            $order = Order::with('invoice', 'user')->find($orderId);
+        } elseif ($orderNumber) {
+            $order = Order::with('invoice', 'user')->where('order_number', $orderNumber)->first();
+        } elseif ($invoiceId) {
+            $inv = Invoice::with('order.user')->find($invoiceId);
+            $order = $inv?->order;
+        } elseif ($invoiceNumber) {
+            $inv = Invoice::with('order.user')->where('invoice_number', $invoiceNumber)->first();
+            $order = $inv?->order;
+        }
+
+        if ($order) {
+            $amount = (float) $order->total_amount;
+            $email = $order->user?->email ?? $request->input('email', 'client@logiclabz.com');
+            $refNo = $order->order_number;
+
+            $qrResult = $this->iciciPaymentService->generateQr($refNo, $amount, $email);
+            if (!($qrResult['success'] ?? false)) {
+                return $this->json($qrResult, 422);
+            }
+
+            $invNumber = $order->invoice?->invoice_number
+                ?? ('INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT));
+
+            $invoice = Invoice::updateOrCreate(
+                ['order_id' => $order->id],
+                [
+                    'user_id' => $order->user_id,
+                    'invoice_number' => $invNumber,
+                    'amount' => $order->subtotal_amount,
+                    'tax_amount' => $order->tax_amount,
+                    'total_amount' => $order->total_amount,
+                    'currency' => $order->currency,
+                    'status' => $order->status === 'paid' ? 'paid' : 'unpaid',
+                    'qr_code_data' => $qrResult['upi_qr'],
+                    'qr_expires_at' => $qrResult['expires_at'],
+                ]
+            );
+
+            return $this->json([
+                'success' => true,
+                'is_simulated' => $qrResult['is_simulated'] ?? false,
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'invoice_id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+                'invoice_status' => $invoice->status,
+                'amount' => number_format($amount, 2, '.', ''),
+                'upi_qr' => $qrResult['upi_qr'],
+                'qr_code_data' => $qrResult['upi_qr'],
+                'expires_at' => $qrResult['expires_at'],
+            ]);
+        }
+
+        // Direct API invocation with explicit order reference & amount
+        $validator = Validator::make($request->all(), [
+            'amount' => 'required|numeric|min:1',
+        ]);
+        if ($validator->fails() || (!$orderNumber && !$orderId)) {
+            return $this->json([
+                'success' => false,
+                'message' => 'Please provide a valid order_id/order_number and amount.',
+            ], 422);
+        }
+
+        $refNo = (string) ($orderNumber ?: $orderId);
+        $amount = (float) $request->input('amount');
+        $email = (string) $request->input('email', 'client@logiclabz.com');
+
+        $qrResult = $this->iciciPaymentService->generateQr($refNo, $amount, $email);
+        if (!($qrResult['success'] ?? false)) {
+            return $this->json($qrResult, 422);
+        }
+
+        return $this->json([
+            'success' => true,
+            'is_simulated' => $qrResult['is_simulated'] ?? false,
+            'order_number' => $refNo,
+            'amount' => number_format($amount, 2, '.', ''),
+            'upi_qr' => $qrResult['upi_qr'],
+            'qr_code_data' => $qrResult['upi_qr'],
+            'expires_at' => $qrResult['expires_at'],
+        ]);
+    }
+
+    /**
+     * Fetch (or lazily generate) UPI Payment QR for an order.
+     * GET /api/v1/orders/{orderId}/qr
+     */
+    public function getOrderQr(Request $request, string $orderId): JsonResponse
+    {
+        $order = is_numeric($orderId)
+            ? Order::with('invoice', 'user')->find($orderId)
+            : Order::with('invoice', 'user')->where('order_number', $orderId)->first();
+
+        if (!$order) {
+            return $this->json(['success' => false, 'message' => 'Order not found'], 404);
+        }
+
+        $invoice = $order->invoice;
+        $forceRefresh = $request->boolean('refresh');
+        $hasValidCachedQr = $invoice
+            && !empty($invoice->qr_code_data)
+            && (!$invoice->qr_expires_at || $invoice->qr_expires_at->isFuture());
+
+        if (!$forceRefresh && $hasValidCachedQr) {
+            return $this->json([
+                'success' => true,
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'invoice_id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+                'invoice_status' => $invoice->status,
+                'amount' => number_format((float) $order->total_amount, 2, '.', ''),
+                'upi_qr' => $invoice->qr_code_data,
+                'qr_code_data' => $invoice->qr_code_data,
+                'expires_at' => $invoice->qr_expires_at?->toIso8601String(),
+            ]);
+        }
+
+        $request->merge(['order_id' => $order->id]);
+        return $this->generateInvoiceQr($request);
+    }
+
+    /**
+     * Verify UPI QR / pending order payment status via ICICI STATUS API.
+     * POST /api/v1/orders/{orderId}/verify-payment
+     */
+    public function verifyOrderPayment(Request $request, string $orderId): JsonResponse
+    {
+        $order = is_numeric($orderId)
+            ? Order::with('items', 'invoice', 'user')->find($orderId)
+            : Order::with('items', 'invoice', 'user')->where('order_number', $orderId)->first();
+
+        if (!$order) {
+            return $this->json(['success' => false, 'message' => 'Order not found'], 404);
+        }
+
+        if ($order->status === 'paid' && $order->payment_status === 'captured') {
+            $user = $order->user;
+            return $this->json([
+                'success' => true,
+                'status' => 'paid',
+                'message' => 'Payment already confirmed.',
+                'token' => $user->api_token,
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'company_name' => $user->company_name,
+                    'phone' => $user->phone,
+                    'gstin' => $user->gstin,
+                    'role' => $user->role,
+                ],
+                'order' => $order->load('items', 'invoice'),
+            ]);
+        }
+
+        $isSimulated = $request->input('is_simulated') === '1' && app()->environment('local');
+        $gatewayTxnId = $request->input('txnid') ?? ('ICICI_QR_' . strtoupper(Str::random(8)));
+        $paid = false;
+        $statusMessage = 'Payment not yet confirmed by bank. Please complete the UPI payment and try again.';
+
+        if ($isSimulated) {
+            $paid = true;
+        } else {
+            $statusRes = $this->iciciPaymentService->checkStatus($order->order_number, $order->order_number);
+            if (!empty($statusRes['txnID'])) {
+                $gatewayTxnId = $statusRes['txnID'];
+            }
+            $paid = $this->iciciPaymentService->isSuccessCode(
+                $statusRes['responseCode'] ?? null,
+                $statusRes['txnStatus'] ?? null
+            );
+            if (!$paid && !empty($statusRes['txnRespDescription'])) {
+                $statusMessage = $statusRes['txnRespDescription'];
+            }
+        }
+
+        if (!$paid) {
+            return $this->json([
+                'success' => false,
+                'status' => $order->status,
+                'message' => $statusMessage,
+            ], 202);
+        }
+
+        $invoice = $this->provisionPaidOrder($order, $gatewayTxnId);
+        $user = $order->user;
+
+        return $this->json([
+            'success' => true,
+            'status' => 'paid',
+            'message' => 'UPI Payment confirmed! License provisioned.',
+            'token' => $user->api_token,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'company_name' => $user->company_name,
+                'phone' => $user->phone,
+                'gstin' => $user->gstin,
+                'role' => $user->role,
+            ],
+            'order' => $order->load('items', 'invoice'),
+            'invoice' => $invoice,
+        ]);
     }
 
     /**

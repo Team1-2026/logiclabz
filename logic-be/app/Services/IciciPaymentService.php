@@ -238,4 +238,113 @@ class IciciPaymentService
 
         return ['status' => 'UNREACHABLE', 'message' => 'Status query could not reach gateway.'];
     }
+
+    /**
+     * Generate a dynamic ICICI UPI Payment QR (UPIQR) for a specific order reference & amount.
+     * Matches ICICI_PG_Initiate_Sale_API Section 1.5 (application/x-www-form-urlencoded).
+     */
+    public function generateQr(
+        string $merchantRefNo,
+        float|string $amount,
+        string $emailId = 'client@logiclabz.com',
+        bool $simulateIfUnreachable = true
+    ): array {
+        $merchantId = $this->config['merchant_id'] ?? '100000000007164';
+        $aggregatorId = $this->config['aggregator_id'] ?? 'A100000000007164';
+        $qrUrl = $this->config['api']['generate_qr'] ?? 'https://pgpayuat.icicibank.com/tsp/pg/api/generateQR';
+
+        date_default_timezone_set(config('icici.timezone', 'Asia/Kolkata'));
+        $formattedAmount = number_format((float) $amount, 2, '.', '');
+
+        $data = [
+            'amount'        => $formattedAmount,
+            'currency'      => '356',
+            'emailID'       => $emailId ?: 'client@logiclabz.com',
+            'merchantId'    => $merchantId,
+            'merchantRefNo' => $merchantRefNo,
+            'requestType'   => 'UPIQR',
+        ];
+        if (!empty($aggregatorId)) {
+            $data['aggregatorID'] = $aggregatorId;
+        }
+
+        $data['secureHash'] = $this->generateSecureHash($data);
+        $gatewayError = null;
+
+        try {
+            $ch = curl_init($qrUrl);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+            if (app()->environment('local')) {
+                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            }
+
+            $response = curl_exec($ch);
+            $curlError = curl_error($ch);
+            curl_close($ch);
+
+            if ($response && !$curlError) {
+                $decoded = json_decode($response, true);
+                $upiQr = $decoded['respBody']['upiQR'] ?? null;
+
+                if (!empty($upiQr)) {
+                    $expiresAt = null;
+                    if (!empty($decoded['respBody']['expiry'])) {
+                        $parsed = \DateTime::createFromFormat('d/m/Y H:i:s', $decoded['respBody']['expiry']);
+                        $expiresAt = $parsed ? $parsed->format('c') : null;
+                    }
+
+                    return [
+                        'success' => true,
+                        'is_simulated' => false,
+                        'merchant_ref_no' => $merchantRefNo,
+                        'amount' => $formattedAmount,
+                        'upi_qr' => $upiQr,
+                        'bharat_qr' => $decoded['respBody']['bharatQR'] ?? null,
+                        'expires_at' => $expiresAt ?? now()->addMinutes(30)->toIso8601String(),
+                        'raw_response' => $decoded,
+                    ];
+                }
+
+                $gatewayError = $decoded['respHeader']['desc']
+                    ?? $decoded['responseDescription']
+                    ?? null;
+                Log::warning('ICICI PG generateQR unexpected response', ['response' => $decoded]);
+            }
+        } catch (Exception $e) {
+            Log::warning('ICICI PG generateQR network error: ' . $e->getMessage());
+        }
+
+        $allowSimulation = $simulateIfUnreachable
+            && config('icici.simulate_fallback', true)
+            && app()->environment('local');
+
+        if ($allowSimulation) {
+            $encodedRef = rawurlencode($merchantRefNo);
+            $simulatedUpi = "upi://pay?pa=logiclabz@icici&pn=LogicLabz%20Software&am={$formattedAmount}&cu=INR&tr={$encodedRef}&tn=Invoice%20{$encodedRef}";
+
+            return [
+                'success' => true,
+                'is_simulated' => true,
+                'merchant_ref_no' => $merchantRefNo,
+                'amount' => $formattedAmount,
+                'upi_qr' => $simulatedUpi,
+                'bharat_qr' => null,
+                'expires_at' => now()->addMinutes(30)->toIso8601String(),
+                'note' => 'Development sandbox UPI QR generated for local testing.',
+            ];
+        }
+
+        return [
+            'success' => false,
+            'is_simulated' => false,
+            'message' => $gatewayError
+                ? "ICICI QR Error: {$gatewayError}"
+                : 'Unable to generate UPI QR via ICICI Gateway.',
+        ];
+    }
 }
