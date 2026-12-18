@@ -517,13 +517,23 @@ class CustomerPortalApiController extends Controller
             Log::warning('ERP checkout auto-sync warning: ' . $e->getMessage());
         }
 
-        // Auto-create initial unpaid invoice & generate UPI Payment QR for this order ID + amount
+        // Auto-create initial unpaid invoice; only call generateQr immediately for upi_qr mode
+        // so icici_pg checkout keeps order_number unique for initiateSale.
+        $isUpiQrMode = $request->input('payment_mode') === 'upi_qr';
         $invoiceNumber = 'INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
-        $qrResult = $this->iciciPaymentService->generateQr(
-            $order->order_number,
-            $totalAmount,
-            $user->email
-        );
+        $qrResult = null;
+
+        if ($isUpiQrMode) {
+            $qrRefNo = $order->order_number . '-Q' . strtoupper(Str::random(3));
+            $qrResult = $this->iciciPaymentService->generateQr(
+                $qrRefNo,
+                $totalAmount,
+                $user->email
+            );
+            $meta = $order->metadata ?? [];
+            $meta['qr_ref_no'] = $qrRefNo;
+            $order->update(['metadata' => $meta]);
+        }
 
         $invoice = Invoice::updateOrCreate(
             ['order_id' => $order->id],
@@ -534,7 +544,7 @@ class CustomerPortalApiController extends Controller
                 'tax_amount' => $taxAmount,
                 'total_amount' => $totalAmount,
                 'currency' => 'INR',
-                'payment_method' => $request->input('payment_mode') === 'upi_qr' ? 'ICICI UPI QR' : 'ICICI Bank Payment Gateway',
+                'payment_method' => $isUpiQrMode ? 'ICICI UPI QR' : 'ICICI Bank Payment Gateway',
                 'status' => 'unpaid',
                 'qr_code_data' => $qrResult['upi_qr'] ?? null,
                 'qr_expires_at' => $qrResult['expires_at'] ?? null,
@@ -549,11 +559,12 @@ class CustomerPortalApiController extends Controller
             'gstin' => $user->gstin ?? '',
         ];
 
-        $paymentResult = $request->input('payment_mode') === 'upi_qr'
+        $paymentResult = $isUpiQrMode
             ? [
-                'success' => true,
+                'success' => $qrResult['success'] ?? false,
                 'mode' => 'upi_qr',
                 'is_simulated' => $qrResult['is_simulated'] ?? false,
+                'message' => $qrResult['message'] ?? null,
             ]
             : $this->iciciPaymentService->initiateSale($order, $customerPayload);
 
@@ -872,12 +883,16 @@ class CustomerPortalApiController extends Controller
         if ($order) {
             $amount = (float) $order->total_amount;
             $email = $order->user?->email ?? $request->input('email', 'client@logiclabz.com');
-            $refNo = $order->order_number;
+            $refNo = $order->order_number . '-Q' . strtoupper(Str::random(3));
 
             $qrResult = $this->iciciPaymentService->generateQr($refNo, $amount, $email);
             if (!($qrResult['success'] ?? false)) {
                 return $this->json($qrResult, 422);
             }
+
+            $meta = $order->metadata ?? [];
+            $meta['qr_ref_no'] = $refNo;
+            $order->update(['metadata' => $meta]);
 
             $invNumber = $order->invoice?->invoice_number
                 ?? ('INV-' . date('Y') . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT));
@@ -1024,7 +1039,9 @@ class CustomerPortalApiController extends Controller
         if ($isSimulated) {
             $paid = true;
         } else {
-            $statusRes = $this->iciciPaymentService->checkStatus($order->order_number, $order->order_number);
+            $qrRefNo = $order->metadata['qr_ref_no'] ?? null;
+            $primaryRef = $qrRefNo ?: $order->order_number;
+            $statusRes = $this->iciciPaymentService->checkStatus($primaryRef, $primaryRef);
             if (!empty($statusRes['txnID'])) {
                 $gatewayTxnId = $statusRes['txnID'];
             }
@@ -1032,8 +1049,20 @@ class CustomerPortalApiController extends Controller
                 $statusRes['responseCode'] ?? null,
                 $statusRes['txnStatus'] ?? null
             );
+            if (!$paid && $qrRefNo && $qrRefNo !== $order->order_number) {
+                $fallbackRes = $this->iciciPaymentService->checkStatus($order->order_number, $order->order_number);
+                if (!empty($fallbackRes['txnID'])) {
+                    $gatewayTxnId = $fallbackRes['txnID'];
+                }
+                if ($this->iciciPaymentService->isSuccessCode($fallbackRes['responseCode'] ?? null, $fallbackRes['txnStatus'] ?? null)) {
+                    $paid = true;
+                    $statusRes = $fallbackRes;
+                }
+            }
             if (!$paid && !empty($statusRes['txnRespDescription'])) {
                 $statusMessage = $statusRes['txnRespDescription'];
+            } elseif (!$paid && !empty($statusRes['respDescription'])) {
+                $statusMessage = $statusRes['respDescription'];
             }
         }
 

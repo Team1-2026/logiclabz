@@ -99,7 +99,6 @@ class IciciPaymentService
         $data = [
             'addlParam1'       => (string) $order->id,
             'addlParam2'       => (string) ($customerData['gstin'] ?? ''),
-            'aggregatorID'     => $aggregatorId,
             'amount'           => $amount,
             'currencyCode'     => '356', // INR ISO numeric code
             'customerEmailID'  => $customerData['email'] ?? 'client@logiclabz.com',
@@ -112,6 +111,9 @@ class IciciPaymentService
             'transactionType'  => 'SALE',
             'txnDate'          => $txnDate,
         ];
+        if (!empty($aggregatorId)) {
+            $data['aggregatorID'] = $aggregatorId;
+        }
 
         $data['secureHash'] = $this->generateSecureHash($data);
         $jsonPayload = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -201,12 +203,14 @@ class IciciPaymentService
         }
 
         $data = [
-            'aggregatorID'    => $aggregatorId,
             'merchantId'      => $merchantId,
             'merchantTxnNo'   => $merchantTxnNo,
             'originalTxnNo'   => $originalTxnNo,
             'transactionType' => 'STATUS',
         ];
+        if (!empty($aggregatorId)) {
+            $data['aggregatorID'] = $aggregatorId;
+        }
 
         $data['secureHash'] = $this->generateSecureHash($data);
 
@@ -294,8 +298,13 @@ class IciciPaymentService
                 if (!empty($upiQr)) {
                     $expiresAt = null;
                     if (!empty($decoded['respBody']['expiry'])) {
-                        $parsed = \DateTime::createFromFormat('d/m/Y H:i:s', $decoded['respBody']['expiry']);
-                        $expiresAt = $parsed ? $parsed->format('c') : null;
+                        $rawExpiry = trim((string) $decoded['respBody']['expiry']);
+                        if (ctype_digit($rawExpiry) && (int) $rawExpiry > 0) {
+                            $expiresAt = now()->addMinutes((int) $rawExpiry)->toIso8601String();
+                        } else {
+                            $parsed = \DateTime::createFromFormat('d/m/Y H:i:s', $rawExpiry);
+                            $expiresAt = $parsed ? $parsed->format('c') : null;
+                        }
                     }
 
                     return [
