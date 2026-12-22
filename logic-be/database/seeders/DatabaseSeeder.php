@@ -80,6 +80,25 @@ class DatabaseSeeder extends Seeder
                 ],
             ],
             [
+                'slug' => 'bhc-homecare',
+                'title' => 'BHC — Best of Homecare',
+                'pillar' => 'Healthcare App',
+                'icon' => 'HeartPulse',
+                'summary' => 'BHC Mobile Application is a cross-platform Flutter workforce app built for Best of Home Care support workers and office staff to manage daily shifts, client care, and compliance on the go. Workers sign in, clock in/out of Homecare & SIL shifts with GPS verification, record client progress notes and ABC incident charts, submit travel claims and compliance documents, complete NDIS e-learning, and stay aligned with real-time chat and push alerts.',
+                'image' => '/portfolio/bhc/logo.jpg',
+                'metrics' => [
+                    ['k' => 'Platforms', 'v' => 'Android & iOS'],
+                    ['k' => 'Core Modules', 'v' => '9 Modules'],
+                    ['k' => 'Codebase', 'v' => '137 Dart files'],
+                ],
+                'tech' => ['Flutter BLoC', 'REST API', 'Firebase', 'Firestore & FCM'],
+                'screenshots' => null,
+                'links' => [
+                    'play_store' => 'https://play.google.com/store/apps/details?id=com.bestofhomecare.bhcapp',
+                    'app_store_note' => 'App Store (Australia)',
+                ],
+            ],
+            [
                 'slug' => 'accounting',
                 'title' => 'Accounting Module',
                 'pillar' => 'Specialized Modules',

@@ -509,7 +509,7 @@ const Home = () => {
                     to="/services"
                     className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#007AFF] hover:gap-2.5 transition-all"
                   >
-                    Learn More <ArrowRight className="w-4 h-4" />
+                    Explore Web &amp; Mobile Services <ArrowRight className="w-4 h-4" />
                   </Link>
                 </div>
                 <div className="hidden sm:block w-36 shrink-0 rounded-2xl overflow-hidden self-stretch">
@@ -551,7 +551,7 @@ const Home = () => {
                     to="/services"
                     className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#007AFF] hover:gap-2.5 transition-all"
                   >
-                    Learn More <ArrowRight className="w-4 h-4" />
+                    Explore Cloud &amp; DevOps Services <ArrowRight className="w-4 h-4" />
                   </Link>
                 </div>
                 <div className="hidden sm:block w-36 shrink-0 rounded-2xl overflow-hidden self-stretch">

@@ -1,11 +1,38 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, ArrowUpRight, Building2, Fuel, BookOpen, Calculator } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Building2, Fuel, BookOpen, Calculator, HeartPulse, Smartphone, CheckCircle2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import PortfolioScreenshots from "@/components/PortfolioScreenshots";
 import DynamicIcon from "@/components/DynamicIcon";
 import { FUEL_MANAGEMENT_SCREENS } from "@/data/fuelManagementScreens";
 import { useTheme } from "@/context/ThemeContext";
+
+const BHC_FEATURES = [
+  {
+    title: "GPS Shift Check-In & Check-Out",
+    desc: "Location-verified clock-in/out for Homecare & SIL house shifts.",
+  },
+  {
+    title: "Progress Notes & ABC Charts",
+    desc: "Capture daily participant notes, daily tasks, and incident reports.",
+  },
+  {
+    title: "Care Plans & Travel Claims",
+    desc: "Access client care plans, upload documents, and log travel claims.",
+  },
+  {
+    title: "Real-Time Team Messaging",
+    desc: "1-on-1 & group staff chat plus notice board announcements.",
+  },
+  {
+    title: "NDIS E-Learning & Certs",
+    desc: "Training video modules, assessments, and instant certificate downloads.",
+  },
+  {
+    title: "Push Alerts & Cloud Sync",
+    desc: "Powered by Flutter BLoC, REST APIs, Firestore, and Firebase FCM.",
+  },
+];
 
 const fadeUp = {
   initial: { opacity: 0, y: 22 },
@@ -45,6 +72,27 @@ const PROJECTS = [
       { k: "Workflow", v: "Open → Close" },
     ],
     tech: ["React", "Laravel", "PostgreSQL"],
+  },
+  {
+    id: "bhc-homecare",
+    slug: "bhc-homecare",
+    title: "BHC — Best of Homecare",
+    pillar: "Healthcare App",
+    icon: HeartPulse,
+    summary:
+      "BHC Mobile Application is a cross-platform Flutter workforce app built for Best of Home Care support workers and office staff to manage daily shifts, client care, and compliance on the go. Workers sign in, clock in/out of Homecare & SIL shifts with GPS verification, record client progress notes and ABC incident charts, submit travel claims and compliance documents, complete NDIS e-learning, and stay aligned with real-time chat and push alerts.",
+    image: "/portfolio/bhc/logo.jpg",
+    metrics: [
+      { k: "Platforms", v: "Android & iOS" },
+      { k: "Core Modules", v: "9 Modules" },
+      { k: "Codebase", v: "137 Dart files" },
+    ],
+    tech: ["Flutter BLoC", "REST API", "Firebase", "Firestore & FCM"],
+    links: {
+      play_store:
+        "https://play.google.com/store/apps/details?id=com.bestofhomecare.bhcapp",
+      app_store_note: "App Store (Australia)",
+    },
   },
   {
     id: "accounting",
@@ -147,15 +195,26 @@ const Portfolio = () => {
                 isDark ? "text-slate-300" : "text-slate-600"
               }`}
             >
-              ERP, fuel management, accounting, and education platforms —
-              selected for technical depth, not vanity.
+              ERP, healthcare mobile, fuel management, accounting, and education
+              platforms — selected for technical depth, not vanity.
             </p>
           </motion.div>
         </div>
       </section>
 
       <section className="max-w-7xl mx-auto px-6 sm:px-10 space-y-8">
-        {projectList.map((p, i) => (
+        {projectList.map((p, i) => {
+          const storeLinks =
+            p.links ||
+            ((p.slug || p.id) === "bhc-homecare"
+              ? {
+                  play_store:
+                    "https://play.google.com/store/apps/details?id=com.bestofhomecare.bhcapp",
+                  app_store_note: "App Store (Australia)",
+                }
+              : null);
+
+          return (
           <motion.div
             key={p.id || p.slug || i}
             {...fadeUp}
@@ -219,12 +278,58 @@ const Portfolio = () => {
                     </span>
                   ))}
                 </div>
-                <button
-                  data-testid={`portfolio-detail-${p.slug || p.id}`}
-                  className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-[#007AFF] hover:gap-3 transition-all"
-                >
-                  Read case study <ArrowUpRight className="w-4 h-4" />
-                </button>
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  {storeLinks?.play_store && (
+                    <a
+                      href={storeLinks.play_store}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`portfolio-playstore-${p.slug || p.id}`}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#007AFF] hover:bg-[#0066D9] text-white text-xs font-semibold transition-all brand-glow"
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      Google Play
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  {storeLinks?.app_store && (
+                    <a
+                      href={storeLinks.app_store}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`portfolio-appstore-${p.slug || p.id}`}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-semibold transition-all ${
+                        isDark
+                          ? "border-white/15 bg-white/5 text-white hover:border-[#007AFF]"
+                          : "border-black/15 bg-slate-50 text-slate-900 hover:border-[#007AFF]"
+                      }`}
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      App Store
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  {!storeLinks?.app_store && storeLinks?.app_store_note && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-medium ${
+                        isDark
+                          ? "border-white/10 bg-white/5 text-slate-300"
+                          : "border-black/10 bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      <Smartphone className="w-3.5 h-3.5 text-[#007AFF]" />
+                      {storeLinks.app_store_note}
+                    </span>
+                  )}
+                  {!storeLinks && (
+                    <button
+                      data-testid={`portfolio-detail-${p.slug || p.id}`}
+                      className="inline-flex items-center gap-2 text-sm font-semibold text-[#007AFF] hover:gap-3 transition-all"
+                    >
+                      Read case study <ArrowUpRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="md:col-span-7 relative md:[direction:ltr]">
                 {p.screenshots && p.screenshots.length > 0 ? (
@@ -232,6 +337,69 @@ const Portfolio = () => {
                     screens={p.screenshots}
                     testId={`portfolio-screens-${p.slug || p.id}`}
                   />
+                ) : (p.slug || p.id) === "bhc-homecare" ? (
+                  <div
+                    className={`relative h-full min-h-[340px] p-6 sm:p-8 flex flex-col justify-center gap-6 ${
+                      isDark
+                        ? "bg-gradient-to-br from-[#050a14] via-[#071122] to-[#0a1628]"
+                        : "bg-gradient-to-br from-slate-50 via-white to-blue-50/40"
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row items-center gap-5">
+                      <div className="w-32 h-32 sm:w-36 sm:h-36 shrink-0 rounded-2xl bg-white p-3 shadow-lg border border-black/5 flex items-center justify-center">
+                        <img
+                          src={p.image || "/portfolio/bhc/logo.jpg"}
+                          alt={p.title}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="text-center sm:text-left">
+                        <div className="text-xs font-semibold uppercase tracking-widest text-[#007AFF]">
+                          Core Features &amp; Workflow
+                        </div>
+                        <h4 className="mt-1 text-lg font-bold tracking-tight">
+                          Built for NDIS Support Workers &amp; Care Teams
+                        </h4>
+                        <p
+                          className={`mt-1 text-xs leading-relaxed ${
+                            isDark ? "text-slate-400" : "text-slate-600"
+                          }`}
+                        >
+                          End-to-end mobile shift execution, participant notes,
+                          incident compliance, training, and team communication.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {BHC_FEATURES.map((feat) => (
+                        <div
+                          key={feat.title}
+                          className={`p-3 rounded-xl border ${
+                            isDark
+                              ? "border-white/10 bg-white/[0.03]"
+                              : "border-black/8 bg-white/80"
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-[#007AFF] shrink-0 mt-0.5" />
+                            <div>
+                              <div className="text-xs font-semibold">
+                                {feat.title}
+                              </div>
+                              <div
+                                className={`text-[11px] mt-0.5 leading-snug ${
+                                  isDark ? "text-slate-400" : "text-slate-600"
+                                }`}
+                              >
+                                {feat.desc}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 ) : (
                   <div
                     className={`relative h-full min-h-[280px] ${
@@ -251,7 +419,8 @@ const Portfolio = () => {
               </div>
             </div>
           </motion.div>
-        ))}
+          );
+        })}
 
         <motion.div
           {...fadeUp}

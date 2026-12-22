@@ -16,11 +16,13 @@ class Project extends Model
         'metrics',
         'tech',
         'screenshots',
+        'links',
     ];
 
     protected $casts = [
         'metrics' => 'array',
         'tech' => 'array',
         'screenshots' => 'array',
+        'links' => 'array',
     ];
 }
