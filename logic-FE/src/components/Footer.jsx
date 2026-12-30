@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Github, Linkedin, Twitter, ArrowUpRight } from "lucide-react";
+import { Linkedin, ArrowUpRight } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 
 const Footer = () => {
@@ -37,16 +37,18 @@ const Footer = () => {
               enterprise platforms across India.
             </p>
             <div className="flex items-center gap-2.5 mt-6">
-              {[Github, Linkedin, Twitter].map((Ico, i) => (
-                <a
-                  key={i}
-                  href="#"
-                  data-testid={`social-link-${i}`}
-                  className="w-9 h-9 grid place-items-center rounded-full bg-[#007AFF]/15 text-[#007AFF] hover:bg-[#007AFF] hover:text-white transition-colors"
-                >
-                  <Ico className="w-4 h-4" />
-                </a>
-              ))}
+              <a
+                href="https://www.linkedin.com/company/logiclabz/home/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="LogicLabz on LinkedIn"
+                data-testid="social-link-linkedin"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#007AFF]/15 text-[#007AFF] hover:bg-[#007AFF] hover:text-white text-xs font-semibold transition-colors"
+              >
+                <Linkedin className="w-4 h-4" />
+                <span>LinkedIn</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
             </div>
           </div>
 

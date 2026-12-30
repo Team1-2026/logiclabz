@@ -35,7 +35,10 @@ const HeroVisual = ({ theme = "dark" }) => {
       <div className="absolute inset-0 hero-scene-mask">
         <img
           src="/marketing/hero-ai-laptop.jpg"
-          alt=""
+          alt="LogicLabz enterprise software and AI solutions platform"
+          fetchPriority="high"
+          loading="eager"
+          decoding="sync"
           className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
           draggable={false}
         />

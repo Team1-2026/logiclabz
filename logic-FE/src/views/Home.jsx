@@ -163,10 +163,7 @@ const Home = () => {
         <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 w-full">
           <div className="grid lg:grid-cols-2 gap-10 lg:gap-6 items-center">
             <div className="relative z-10">
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
+              <div
                 className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[11px] font-semibold tracking-wide uppercase ${
                   isDark
                     ? "border-[#007AFF]/40 bg-[#007AFF]/10 text-slate-200"
@@ -176,22 +173,14 @@ const Home = () => {
               >
                 <Lightbulb className="w-3.5 h-3.5 text-[#007AFF]" />
                 AI Powered Solutions for the Future
-              </motion.div>
+              </div>
 
-              <motion.h1
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, delay: 0.1 }}
-                className="mt-6 text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tighter leading-[1.08]"
-              >
+              <h1 className="mt-6 text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tighter leading-[1.08]">
                 We Build Intelligent Software for an{" "}
                 <span className="text-[#007AFF]">AI-Powered World</span>
-              </motion.h1>
+              </h1>
 
-              <motion.p
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.2 }}
+              <p
                 className={`mt-6 max-w-xl text-base sm:text-lg leading-relaxed ${
                   isDark ? "text-slate-300" : "text-slate-600"
                 }`}
@@ -199,14 +188,9 @@ const Home = () => {
                 LogicLabz is a software development company in Kottayam,
                 Kerala — ERP providers building custom software, accounting
                 platforms, and intelligent products for teams across India.
-              </motion.p>
+              </p>
 
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.3 }}
-                className="mt-9 flex flex-wrap items-center gap-3"
-              >
+              <div className="mt-9 flex flex-wrap items-center gap-3">
                 <Link
                   to="/services"
                   data-testid="hero-cta-primary"
@@ -227,17 +211,12 @@ const Home = () => {
                   View Our Work
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-              </motion.div>
+              </div>
             </div>
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.8, delay: 0.2 }}
-              className="relative lg:-mr-4"
-            >
+            <div className="relative lg:-mr-4">
               <HeroVisual theme={theme} />
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>

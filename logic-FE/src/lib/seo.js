@@ -148,7 +148,7 @@ export const ORGANIZATION = {
     longitude: "76.5222",
   },
   areaServed: ["India", "Kerala", "Kottayam"],
-  sameAs: [],
+  sameAs: ["https://www.linkedin.com/company/logiclabz/home/"],
 };
 
 export function getPageSeo(pathname) {
@@ -179,7 +179,9 @@ export function buildOrganizationJsonLd() {
     url: ORGANIZATION.url,
     logo: ORGANIZATION.logo,
     email: ORGANIZATION.email,
+    telephone: ORGANIZATION.telephone,
     description: DEFAULT_DESCRIPTION,
+    sameAs: ORGANIZATION.sameAs,
     address: {
       "@type": "PostalAddress",
       addressLocality: ORGANIZATION.address.addressLocality,
@@ -201,7 +203,9 @@ export function buildLocalBusinessJsonLd() {
     image: ORGANIZATION.logo,
     url: ORGANIZATION.url,
     email: ORGANIZATION.email,
+    telephone: ORGANIZATION.telephone,
     description: DEFAULT_DESCRIPTION,
+    sameAs: ORGANIZATION.sameAs,
     priceRange: "$$",
     address: {
       "@type": "PostalAddress",

@@ -1,5 +1,7 @@
+"use client";
+
 import "@/styles/App.css";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, StaticRouter, Routes, Route, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { AuthProvider } from "@/context/AuthContext";
@@ -29,12 +31,19 @@ const ScrollToTop = () => {
   return null;
 };
 
-function App() {
+const RouterWrapper = ({ initialPath, children }) =>
+  typeof window === "undefined" ? (
+    <StaticRouter location={initialPath}>{children}</StaticRouter>
+  ) : (
+    <BrowserRouter>{children}</BrowserRouter>
+  );
+
+function App({ initialPath = "/" }) {
   return (
     <ThemeProvider>
       <AuthProvider>
         <div className="App relative min-h-screen bg-background text-foreground">
-          <BrowserRouter>
+          <RouterWrapper initialPath={initialPath}>
             <Seo />
             <ScrollToTop />
             <Navbar />
@@ -59,7 +68,7 @@ function App() {
               </Routes>
             </main>
             <Footer />
-          </BrowserRouter>
+          </RouterWrapper>
         </div>
       </AuthProvider>
     </ThemeProvider>
