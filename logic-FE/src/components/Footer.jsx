@@ -24,6 +24,7 @@ const Footer = () => {
               <img
                 src="/logo.png"
                 alt="LogicLabz"
+                loading="lazy"
                 className="h-14 sm:h-16 w-auto object-contain relative z-10 drop-shadow-[0_8px_24px_rgba(0,122,255,0.35)] transition-transform duration-300 group-hover:scale-105"
               />
             </Link>

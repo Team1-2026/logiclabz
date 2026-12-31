@@ -428,6 +428,8 @@ const Home = () => {
               <img
                 src={TEAM_IMG}
                 alt="LogicLabz team collaborating on software products"
+                loading="lazy"
+                decoding="async"
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#050a14] via-[#050a14]/40 to-transparent" />
@@ -496,6 +498,8 @@ const Home = () => {
                     src={PHONE_IMG}
                     alt=""
                     aria-hidden
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -538,6 +542,8 @@ const Home = () => {
                     src={SERVER_IMG}
                     alt=""
                     aria-hidden
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -602,6 +608,8 @@ const Home = () => {
                 <img
                   src={OFFICE_IMG}
                   alt="Modern LogicLabz workspace in Kottayam"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-tr from-[#007AFF]/20 via-transparent to-transparent" />

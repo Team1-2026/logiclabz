@@ -13,19 +13,17 @@ const CertificationDetail = () => {
   const { slug } = useParams();
   const { theme } = useTheme();
   const isDark = theme === "dark";
-  const [course, setCourse] = useState(null);
+  const staticCourse = STATIC_COURSES.find((item) => item.slug === slug) ?? null;
+  const [course, setCourse] = useState(staticCourse);
   const [missing, setMissing] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!staticCourse);
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setMissing(false);
-    setSubmitted(false);
-    setCourse(null);
+    const fallback = STATIC_COURSES.find((item) => item.slug === slug) ?? null;
 
     fetch(`${API_BASE_URL}/api/courses/${slug}`)
       .then(async (res) => {
@@ -35,14 +33,26 @@ const CertificationDetail = () => {
       })
       .then((result) => {
         if (cancelled) return;
-        if (result.missing) setMissing(true);
-        else setCourse(result.course);
+        if (result.missing) {
+          if (fallback) {
+            setCourse(fallback);
+            setMissing(false);
+          } else {
+            setMissing(true);
+          }
+        } else {
+          setCourse(result.course);
+          setMissing(false);
+        }
       })
       .catch(() => {
         if (cancelled) return;
-        const fallback = STATIC_COURSES.find((item) => item.slug === slug);
-        if (fallback) setCourse(fallback);
-        else setMissing(true);
+        if (fallback) {
+          setCourse(fallback);
+          setMissing(false);
+        } else {
+          setMissing(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

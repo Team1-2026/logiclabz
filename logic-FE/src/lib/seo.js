@@ -31,6 +31,9 @@ export const ROUTES = [
   { path: "/services", priority: 0.9, changeFrequency: "monthly" },
   { path: "/products", priority: 0.9, changeFrequency: "monthly" },
   { path: "/certifications", priority: 0.9, changeFrequency: "monthly" },
+  { path: "/certifications/laravel-certification", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/certifications/react-nextjs-certification", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/certifications/flutter-app-development", priority: 0.8, changeFrequency: "monthly" },
   { path: "/portfolio", priority: 0.9, changeFrequency: "monthly" },
   { path: "/about", priority: 0.8, changeFrequency: "monthly" },
   { path: "/top-level-team", priority: 0.85, changeFrequency: "monthly" },
@@ -72,6 +75,24 @@ export const PAGE_SEO = {
       "Certification courses in Laravel, React, Next.js, and Flutter from LogicLabz in Kottayam, Kerala.",
     keywords: [...SEO_KEYWORDS, "certification courses", "Laravel training Kerala"],
   },
+  "/certifications/laravel-certification": {
+    title: "Laravel Certification Course | LogicLabz",
+    description:
+      "6-week hands-on Laravel certification covering application structure, Eloquent, authentication, queues, and production deployment.",
+    keywords: [...SEO_KEYWORDS, "Laravel certification", "Laravel course Kerala"],
+  },
+  "/certifications/react-nextjs-certification": {
+    title: "React & Next.js Certification Course | LogicLabz",
+    description:
+      "5-week React and Next.js certification covering component design, Next.js routing, data fetching, and performance optimization.",
+    keywords: [...SEO_KEYWORDS, "React certification", "Next.js course Kerala"],
+  },
+  "/certifications/flutter-app-development": {
+    title: "Flutter App Development Certification | LogicLabz",
+    description:
+      "6-week Flutter mobile development certification covering widget layout, state management, REST API integration, and store releases.",
+    keywords: [...SEO_KEYWORDS, "Flutter certification", "Flutter course Kerala"],
+  },
   "/portfolio": {
     title: "ERP & Accounting Software Portfolio | LogicLabz",
     description:
@@ -100,13 +121,12 @@ export const PAGE_SEO = {
     ],
   },
   "/marketing-team": {
-    title: "Top Level Team | LogicLabz Leadership",
+    title: "Marketing & Leadership Team | LogicLabz",
     description:
-      "Meet LogicLabz leadership — Jesvin Mathew (CTO), Tojo (Marketing Head India), Nikhil (Marketing Head UK & Europe), and Soger (Business Analyst).",
+      "Connect with LogicLabz marketing and business leadership across India, the UK, and Europe.",
     keywords: [
       ...SEO_KEYWORDS,
-      "LogicLabz team",
-      "CTO Kottayam",
+      "LogicLabz marketing team",
       "software company leadership",
     ],
   },
@@ -154,11 +174,17 @@ export const ORGANIZATION = {
 export function getPageSeo(pathname) {
   if (PAGE_SEO[pathname]) return PAGE_SEO[pathname];
   if (pathname.startsWith("/certifications/")) {
+    const slug = pathname.replace("/certifications/", "").replace(/\/+$/, "");
+    const label = slug
+      .split("-")
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
     return {
-      title: "Certification Course | LogicLabz",
+      title: `${label || "Certification Course"} | LogicLabz`,
       description:
-        "View a LogicLabz certification course and send an enquiry for the next batch.",
-      keywords: [...SEO_KEYWORDS, "certification courses"],
+        `Explore the ${label || "LogicLabz"} certification course and submit an enquiry for the next batch in Kottayam, Kerala.`,
+      keywords: [...SEO_KEYWORDS, "certification courses", label].filter(Boolean),
     };
   }
   return PAGE_SEO["/"];

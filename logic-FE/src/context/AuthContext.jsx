@@ -20,24 +20,9 @@ const AuthContext = createContext({
 });
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const savedUser = localStorage.getItem(USER_STORAGE_KEY);
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch {
-      localStorage.removeItem(USER_STORAGE_KEY);
-      return null;
-    }
-  });
-  const [token, setToken] = useState(() => {
-    if (typeof window === "undefined") return null;
-    return localStorage.getItem(TOKEN_STORAGE_KEY);
-  });
-  const [loading, setLoading] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return Boolean(localStorage.getItem(TOKEN_STORAGE_KEY));
-  });
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   const setSession = useCallback((nextToken, nextUser) => {
     if (nextToken && nextUser) {
@@ -95,11 +80,24 @@ export const AuthProvider = ({ children }) => {
   );
 
   useEffect(() => {
-    const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!savedToken) return;
     let active = true;
     Promise.resolve().then(() => {
-      if (active) refreshUser(savedToken);
+      if (!active) return;
+      const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!savedToken) {
+        setLoading(false);
+        return;
+      }
+      setToken(savedToken);
+      try {
+        const savedUser = localStorage.getItem(USER_STORAGE_KEY);
+        if (savedUser) {
+          setUser(JSON.parse(savedUser));
+        }
+      } catch {
+        localStorage.removeItem(USER_STORAGE_KEY);
+      }
+      refreshUser(savedToken);
     });
     return () => {
       active = false;

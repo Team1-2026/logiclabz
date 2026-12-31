@@ -1,0 +1,21 @@
+# LogicLabz
+
+> Custom software development company and ERP provider in Kottayam, Kerala, India. We design, engineer, and deploy enterprise web platforms, cross-platform mobile apps, cloud infrastructure, and accounting software.
+
+## What LogicLabz Sells & Builds
+- **Enterprise Software & ERP Products**: Modular ERP suites (`Logic ERP`, `Enterprise ERP`), GST-compliant accounting systems, `Fuel Management Suite`, `Pump Management Suite`, `Travel & Visa CRM`, `Scheduling System`, and managed domain/cloud hosting with online ICICI Payment Gateway & dynamic UPI QR invoicing.
+- **Custom Engineering Services**: Laravel / PHP backend APIs, Next.js & React web applications, cross-platform Flutter mobile apps, Docker & Kubernetes DevOps, database architecture, and AI integrations.
+- **Mobile & Industry Portfolio**: Cross-platform healthcare workforce app (`BHC — Best of Homecare` on Google Play & App Store Australia), fuel station automation, enterprise ERP, and institutional scheduling platforms.
+- **Technical Certifications**: Hands-on training in Laravel, React & Next.js, and Flutter app development.
+
+## Key Pages
+- [Home](https://logiclabz.co.in/): Overview of custom software, AI, web, mobile, and cloud engineering services.
+- [Services](https://logiclabz.co.in/services): Custom web platforms, mobile apps, Docker architecture, APIs, and IT outsourcing.
+- [Products](https://logiclabz.co.in/products): Modular and turnkey business software products with online ordering and GST invoicing.
+- [Portfolio](https://logiclabz.co.in/portfolio): Case studies including Logic ERP, Petrol Pump Management, BHC — Best of Homecare, Accounting, and Student Scheduling.
+- [Certifications](https://logiclabz.co.in/certifications): Industry training courses (`Laravel`, `React & Next.js`, `Flutter`).
+- [About](https://logiclabz.co.in/about): Company background, engineering principles, and Kottayam, Kerala delivery hub.
+- [Contact](https://logiclabz.co.in/contact): Project enquiries — email `hello@logiclabz.co.in`, phone `+91-90610-33764`.
+
+## Official Profiles
+- [LinkedIn](https://www.linkedin.com/company/logiclabz/home/)
